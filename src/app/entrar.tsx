@@ -31,7 +31,7 @@ export default function Entrar() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
           <View style={{ alignItems: 'center', marginBottom: 24 }}>
-            <Text style={styles.logo}>APPVENDAS</Text>
+            <Text style={styles.logo}>0800</Text>
             <Text style={{ color: colors.muted }}>Compre e venda perto de você</Text>
           </View>
 

@@ -11,8 +11,8 @@ import {
 } from 'react-native';
 
 export const colors = {
-  primary: '#0E7C66',
-  primaryDark: '#0A5E4D',
+  primary: '#1D5BFF',
+  primaryDark: '#1446CC',
   accent: '#F5A524',
   bg: '#F6F7F9',
   card: '#FFFFFF',

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "appvendas",
+    "name": "0800",
     "slug": "appvendas",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -21,7 +21,10 @@
     },
     "web": {
       "output": "single",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/favicon.png",
+      "name": "0800",
+      "shortName": "0800",
+      "themeColor": "#1D5BFF"
     },
     "plugins": [
       "expo-router",

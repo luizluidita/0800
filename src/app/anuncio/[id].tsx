@@ -131,7 +131,7 @@ export default function Anuncio() {
           <Text style={{ fontWeight: '600', color: colors.text }}>{item.seller?.name || 'Vendedor'}</Text>
           {item.seller && (
             <Text style={styles.meta}>
-              No APPVENDAS desde {new Date(item.seller.created_at).toLocaleDateString('pt-BR')}
+              No 0800 desde {new Date(item.seller.created_at).toLocaleDateString('pt-BR')}
             </Text>
           )}
         </View>
