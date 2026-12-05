@@ -1,15 +1,19 @@
--- Categorias iniciais (roda em "npx supabase db reset")
+-- As 16 categorias do 0800 (produtos, comida e serviços)
 insert into public.categories (name, slug, icon, sort) values
-  ('Celulares e telefonia', 'celulares', '📱', 1),
-  ('Eletrônicos e informática', 'eletronicos', '💻', 2),
-  ('Casa, móveis e decoração', 'casa', '🛋️', 3),
-  ('Eletrodomésticos', 'eletrodomesticos', '🧺', 4),
-  ('Moda e beleza', 'moda', '👕', 5),
-  ('Esportes e lazer', 'esportes', '⚽', 6),
-  ('Infantil', 'infantil', '🧸', 7),
-  ('Autos e peças', 'autos', '🚗', 8),
-  ('Ferramentas e construção', 'ferramentas', '🔧', 9),
-  ('Animais de estimação', 'animais', '🐶', 10),
-  ('Música e hobbies', 'hobbies', '🎸', 11),
-  ('Outros', 'outros', '📦', 99)
+  ('Eletrônicos', 'eletronicos', '📱', 1),
+  ('Móveis e casa', 'casa', '🛋️', 2),
+  ('Moda', 'moda', '👕', 3),
+  ('Veículos', 'veiculos', '🚗', 4),
+  ('Imóveis', 'imoveis', '🏠', 5),
+  ('Esportes', 'esportes', '⚽', 6),
+  ('Bebês e crianças', 'infantil', '🧸', 7),
+  ('Animais', 'animais', '🐶', 8),
+  ('Comida', 'comida', '🍔', 9),
+  ('Reformas e reparos', 'reformas', '🔨', 10),
+  ('Beleza', 'beleza', '💇', 11),
+  ('Limpeza e diarista', 'limpeza', '🧹', 12),
+  ('Fretes', 'fretes', '🚚', 13),
+  ('Conserto de celular e PC', 'conserto', '🛠️', 14),
+  ('Aulas', 'aulas', '📚', 15),
+  ('Festas e eventos', 'festas', '🎉', 16)
 on conflict (slug) do nothing;

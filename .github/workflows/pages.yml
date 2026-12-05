@@ -28,10 +28,8 @@ jobs:
       - name: Ajustar caminho do site
         run: |
           node -e "const a=require('./app.json');a.expo.experiments.baseUrl='/${{ github.event.repository.name }}';require('fs').writeFileSync('app.json',JSON.stringify(a,null,2))"
+      # Endereço e chave pública do Supabase vêm do arquivo .env.production
       - name: Gerar versão web
-        env:
-          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          EXPO_PUBLIC_SUPABASE_KEY: ${{ vars.SUPABASE_KEY }}
         run: |
           npx expo export -p web
           node scripts/pwa.js /${{ github.event.repository.name }}
