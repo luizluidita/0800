@@ -1,0 +1,184 @@
+import { Image } from 'expo-image';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Dimensions, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { Button, Chip, colors, Empty, Loading } from '@/components/ui';
+import { useUserId } from '@/lib/auth';
+import { formatPrice, timeAgo } from '@/lib/format';
+import { photoUrl, PHOTO_BUCKET, supabase } from '@/lib/supabase';
+import type { ListingStatus } from '@/lib/types';
+
+type Listing = {
+  id: string;
+  user_id: string;
+  title: string;
+  description: string;
+  price: number;
+  condition: 'new' | 'used';
+  city: string;
+  neighborhood: string | null;
+  photos: string[];
+  status: ListingStatus;
+  created_at: string;
+  seller: { name: string; created_at: string } | null;
+  category: { name: string; icon: string } | null;
+};
+
+const REASONS = ['Golpe ou fraude', 'Produto proibido', 'Conteúdo ofensivo', 'Anúncio repetido', 'Outro'];
+const WIDTH = Dimensions.get('window').width;
+
+export default function Anuncio() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const userId = useUserId();
+  const [item, setItem] = useState<Listing | null | undefined>(undefined);
+  const [favorite, setFavorite] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [reporting, setReporting] = useState(false);
+
+  const load = useCallback(async () => {
+    const { data } = await supabase
+      .from('listings')
+      .select(
+        'id,user_id,title,description,price,condition,city,neighborhood,photos,status,created_at,' +
+          'seller:profiles(name,created_at),category:categories(name,icon)',
+      )
+      .eq('id', id)
+      .maybeSingle();
+    setItem(data as unknown as Listing | null);
+    const fav = await supabase.from('favorites').select('listing_id').eq('listing_id', id).maybeSingle();
+    setFavorite(!!fav.data);
+  }, [id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (item === undefined) return <Loading />;
+  if (item === null) return <Empty>Este anúncio não existe mais.</Empty>;
+
+  const isOwner = item.user_id === userId;
+
+  async function toggleFavorite() {
+    if (favorite) await supabase.from('favorites').delete().eq('listing_id', id);
+    else await supabase.from('favorites').insert({ listing_id: id });
+    setFavorite(!favorite);
+  }
+
+  async function openChat() {
+    setBusy(true);
+    const { data, error } = await supabase.rpc('start_conversation', { p_listing_id: id });
+    setBusy(false);
+    if (error) setMessage(error.message);
+    else router.push(`/chat/${data}`);
+  }
+
+  async function setStatus(status: ListingStatus) {
+    await supabase.from('listings').update({ status }).eq('id', id);
+    load();
+  }
+
+  async function remove() {
+    if (!item) return;
+    if (item.photos.length) await supabase.storage.from(PHOTO_BUCKET).remove(item.photos);
+    await supabase.from('listings').delete().eq('id', id);
+    router.back();
+  }
+
+  async function report(reason: string) {
+    const { error } = await supabase.from('reports').insert({ listing_id: id, reason });
+    setReporting(false);
+    setMessage(error ? error.message : 'Denúncia enviada. Obrigado por avisar!');
+  }
+
+  return (
+    <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+      {item.photos.length ? (
+        <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
+          {item.photos.map((p) => (
+            <Image key={p} source={{ uri: photoUrl(p) }} style={{ width: WIDTH, height: WIDTH * 0.75 }} contentFit="cover" />
+          ))}
+        </ScrollView>
+      ) : (
+        <View style={[styles.noPhoto, { width: WIDTH, height: WIDTH * 0.5 }]}>
+          <Text style={{ fontSize: 40 }}>📷</Text>
+        </View>
+      )}
+
+      <View style={styles.body}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <Text style={styles.price}>{formatPrice(item.price)}</Text>
+          {!isOwner && (
+            <Text onPress={toggleFavorite} style={{ fontSize: 28 }}>
+              {favorite ? '❤️' : '🤍'}
+            </Text>
+          )}
+        </View>
+        <Text style={styles.title}>{item.title}</Text>
+        <Text style={styles.meta}>
+          {item.category ? `${item.category.icon} ${item.category.name} · ` : ''}
+          {item.condition === 'new' ? 'Novo' : 'Usado'} · {timeAgo(item.created_at)}
+        </Text>
+        <Text style={styles.meta}>📍 {[item.neighborhood, item.city].filter(Boolean).join(', ')}</Text>
+        {item.status !== 'active' && (
+          <Text style={styles.status}>{item.status === 'sold' ? 'Vendido' : 'Pausado'}</Text>
+        )}
+
+        {!!item.description && <Text style={styles.desc}>{item.description}</Text>}
+
+        <View style={styles.seller}>
+          <Text style={{ fontWeight: '600', color: colors.text }}>{item.seller?.name || 'Vendedor'}</Text>
+          {item.seller && (
+            <Text style={styles.meta}>
+              No APPVENDAS desde {new Date(item.seller.created_at).toLocaleDateString('pt-BR')}
+            </Text>
+          )}
+        </View>
+
+        {!!message && <Text style={{ color: colors.text }}>{message}</Text>}
+
+        {isOwner ? (
+          <View style={{ gap: 10 }}>
+            {item.status !== 'sold' && <Button title="Marcar como vendido" onPress={() => setStatus('sold')} />}
+            {item.status === 'active' ? (
+              <Button title="Pausar anúncio" variant="outline" onPress={() => setStatus('paused')} />
+            ) : (
+              <Button title="Reativar anúncio" variant="outline" onPress={() => setStatus('active')} />
+            )}
+            <Button title="Apagar anúncio" variant="danger" onPress={remove} />
+          </View>
+        ) : (
+          <View style={{ gap: 10 }}>
+            <Button title="💬 Conversar com o vendedor" onPress={openChat} loading={busy} />
+            {reporting ? (
+              <View style={styles.wrap}>
+                {REASONS.map((r) => (
+                  <Chip key={r} label={r} onPress={() => report(r)} />
+                ))}
+                <Chip label="Cancelar" onPress={() => setReporting(false)} />
+              </View>
+            ) : (
+              <Text style={styles.report} onPress={() => setReporting(true)}>
+                ⚠️ Denunciar este anúncio
+              </Text>
+            )}
+          </View>
+        )}
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  noPhoto: { backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  body: { padding: 16, gap: 10 },
+  price: { fontSize: 26, fontWeight: '800', color: colors.text },
+  title: { fontSize: 18, color: colors.text },
+  meta: { fontSize: 13, color: colors.muted },
+  status: { color: colors.accent, fontWeight: '700' },
+  desc: { fontSize: 15, color: colors.text, lineHeight: 22, marginTop: 6 },
+  seller: { padding: 12, backgroundColor: colors.card, borderRadius: 10, gap: 4, marginVertical: 6 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  report: { color: colors.danger, textAlign: 'center', padding: 8 },
+});

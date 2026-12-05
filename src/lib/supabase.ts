@@ -1,0 +1,53 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createClient, processLock } from '@supabase/supabase-js';
+import Constants from 'expo-constants';
+import { AppState, Platform } from 'react-native';
+
+/**
+ * Endereço do Supabase.
+ * - Se EXPO_PUBLIC_SUPABASE_URL estiver preenchido no .env, usa ele (ex.: Supabase na nuvem).
+ * - Se não, usa o mesmo PC que está rodando o Expo, na porta 54321 (Supabase local).
+ *   Assim o celular na mesma rede Wi-Fi acha o banco sozinho, sem digitar IP.
+ */
+function resolveSupabaseUrl(): string {
+  const fromEnv = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
+  if (fromEnv) return fromEnv;
+
+  let host = Constants.expoConfig?.hostUri?.split(':')[0];
+  if (!host && Platform.OS === 'web' && typeof window !== 'undefined') {
+    host = window.location.hostname;
+  }
+  return `http://${host || '127.0.0.1'}:54321`;
+}
+
+export const SUPABASE_URL = resolveSupabaseUrl();
+const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY ?? '';
+
+if (!SUPABASE_KEY) {
+  console.warn('Falta EXPO_PUBLIC_SUPABASE_KEY no arquivo .env. Rode: npm run configurar');
+}
+
+export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: {
+    ...(Platform.OS !== 'web' ? { storage: AsyncStorage } : {}),
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: false,
+    lock: processLock,
+  },
+});
+
+// Renova a sessão só com o app aberto (recomendação do Supabase para apps móveis)
+if (Platform.OS !== 'web') {
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') supabase.auth.startAutoRefresh();
+    else supabase.auth.stopAutoRefresh();
+  });
+}
+
+export const PHOTO_BUCKET = 'listing-photos';
+
+export function photoUrl(path?: string | null): string | undefined {
+  if (!path) return undefined;
+  return supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
+}
