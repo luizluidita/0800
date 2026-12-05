@@ -21,9 +21,11 @@ function resolveSupabaseUrl(): string {
 }
 
 export const SUPABASE_URL = resolveSupabaseUrl();
-const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY ?? '';
+// Sem chave o app ainda abre (só não consegue entrar nem carregar anúncios).
+export const HAS_SUPABASE_KEY = !!process.env.EXPO_PUBLIC_SUPABASE_KEY;
+const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY || 'sem-chave';
 
-if (!SUPABASE_KEY) {
+if (!HAS_SUPABASE_KEY) {
   console.warn('Falta EXPO_PUBLIC_SUPABASE_KEY no arquivo .env. Rode: npm run configurar');
 }
 

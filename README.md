@@ -15,6 +15,6 @@ Supabase local: `npx supabase start` aplica `supabase/migrations` e `supabase/se
 ## Link de teste
 
 Cada envio para a branch `main` gera a versão web e publica no GitHub Pages
-(`.github/workflows/pages.yml`). O endereço e a chave do Supabase em nuvem vêm das
+(`.github/workflows/pages.yml`, branch `gh-pages`). O endereço e a chave do Supabase em nuvem vêm das
 variáveis do repositório `SUPABASE_URL` e `SUPABASE_KEY` (Settings > Secrets and variables > Actions > Variables).
 A chave usada é a pública (anon/publishable); nunca coloque a chave secreta (service_role) aqui.
