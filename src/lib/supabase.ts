@@ -34,7 +34,8 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
     ...(Platform.OS !== 'web' ? { storage: AsyncStorage } : {}),
     autoRefreshToken: true,
     persistSession: true,
-    detectSessionInUrl: false,
+    // No navegador, lê a sessão que volta na URL depois do login com Google
+    detectSessionInUrl: Platform.OS === 'web',
     lock: processLock,
   },
 });

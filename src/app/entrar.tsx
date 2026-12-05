@@ -26,6 +26,14 @@ export default function Entrar() {
     }
   }
 
+  async function signInWithGoogle() {
+    setError('');
+    // Volta para a mesma página do site (ex.: https://luizluidita.github.io/0800/)
+    const redirectTo = window.location.origin + window.location.pathname;
+    const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
+    if (error) setError(`Não deu para entrar com o Google: ${error.message}`);
+  }
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -34,6 +42,13 @@ export default function Entrar() {
             <Text style={styles.logo}>0800</Text>
             <Text style={{ color: colors.muted }}>Compre e venda perto de você</Text>
           </View>
+
+          {Platform.OS === 'web' && (
+            <>
+              <Button title="Entrar com Google" variant="outline" onPress={signInWithGoogle} />
+              <Text style={styles.or}>ou com e-mail</Text>
+            </>
+          )}
 
           <Field
             label="E-mail"
@@ -59,7 +74,7 @@ export default function Entrar() {
 
           <Button title="Criar conta" variant="outline" onPress={() => router.push('/cadastro')} />
 
-          <Text style={styles.server}>Servidor: {SUPABASE_URL}</Text>
+          {__DEV__ && <Text style={styles.server}>Servidor: {SUPABASE_URL}</Text>}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -70,5 +85,6 @@ const styles = StyleSheet.create({
   container: { padding: 24, gap: 14, flexGrow: 1, justifyContent: 'center' },
   logo: { fontSize: 32, fontWeight: '800', color: colors.primary, letterSpacing: 1 },
   error: { color: colors.danger },
+  or: { color: colors.muted, textAlign: 'center' },
   server: { color: colors.muted, fontSize: 11, textAlign: 'center', marginTop: 16 },
 });
