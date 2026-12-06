@@ -35,13 +35,18 @@ export default function Anunciar() {
   const [neighborhood, setNeighborhood] = useState('');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [categoriesError, setCategoriesError] = useState('');
 
   useEffect(() => {
     supabase
       .from('categories')
       .select('id,name,slug,icon')
       .order('sort')
-      .then(({ data }) => setCategories(data ?? []));
+      .then(({ data, error }) => {
+        setCategories(data ?? []);
+        if (error) setCategoriesError(`Não deu para carregar as categorias: ${error.message}`);
+        else if (!data?.length) setCategoriesError('Nenhuma categoria cadastrada ainda.');
+      });
     if (userId) {
       supabase
         .from('profiles')
@@ -156,6 +161,7 @@ export default function Anunciar() {
       <Field label="Preço (R$)" value={price} onChangeText={setPrice} keyboardType="numeric" placeholder="0,00" />
 
       <Text style={styles.section}>Categoria</Text>
+      {!!categoriesError && <Text style={{ color: colors.danger }}>{categoriesError}</Text>}
       <View style={styles.wrap}>
         {categories.map((c) => (
           <Chip
