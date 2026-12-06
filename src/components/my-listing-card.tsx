@@ -75,7 +75,7 @@ export function MyListingCard({ item, bucket, stats, onAction, hideMenu }: Props
             <Btn label={`Subir · ${formatPrice(BUMP_PRICE)}`} onPress={() => paid('subir')} />
           </>
         )}
-        {bucket === 'expirados' && <Btn primary label="Anunciar de novo" onPress={() => onAction('relist', item)} />}
+        {bucket === 'expirados' && <Btn primary label="Renovar grátis" onPress={() => onAction('relist', item)} />}
         {bucket === 'vendidos' && item.status === 'paused' && (
           <Btn primary label="Reativar" onPress={() => onAction('reactivate', item)} />
         )}

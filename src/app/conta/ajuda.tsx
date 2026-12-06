@@ -10,7 +10,7 @@ export default function Ajuda() {
         },
         {
           title: 'Quanto tempo o anúncio fica no ar?',
-          text: '30 dias. Depois ele vai para "Expirados" em Conta › Meus anúncios, e você pode tocar em "Anunciar de novo" para mais 30 dias.',
+          text: '30 dias. Depois ele vai para "Expirados" em Conta › Meus anúncios, e você pode tocar em "Renovar grátis" para mais 30 dias. Renovar não custa nada.',
         },
         {
           title: 'Como edito, pauso ou apago um anúncio?',
