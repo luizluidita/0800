@@ -2,7 +2,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Button, colors, Notice, PriceTag } from '@/components/ui';
+import { CardPayment, type CardData } from '@/components/card-payment';
+import { Button, Chip, colors, Notice, PriceTag } from '@/components/ui';
+import { useAuth } from '@/lib/auth';
 import { formatPrice } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { BUMP_PRICE, FEATURE_PLANS } from '@/lib/types';
@@ -10,6 +12,7 @@ import { BUMP_PRICE, FEATURE_PLANS } from '@/lib/types';
 type Payment = {
   id: string;
   status: 'pending' | 'paid' | 'failed' | 'expired';
+  method: 'pix' | 'card';
   amount: number;
   pix_code: string | null;
   pix_qr_base64: string | null;
@@ -40,6 +43,8 @@ export default function Destacar() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [method, setMethod] = useState<'pix' | 'card'>('pix');
+  const email = useAuth().session?.user.email;
 
   useEffect(() => {
     supabase
@@ -73,6 +78,16 @@ export default function Destacar() {
     }
   };
 
+  const payCard = async (card: CardData) => {
+    setError('');
+    try {
+      setPayment(await callPayment({ acao: 'cartao', listing_id: id, modo: bump ? 'subir' : 'destacar', dias: plan, ...card }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Erro no pagamento.');
+      throw e;
+    }
+  };
+
   const copy = async () => {
     if (!payment?.pix_code) return;
     try {
@@ -95,6 +110,16 @@ export default function Destacar() {
             : `Seu anúncio está em destaque por ${plan} dias, na tela inicial e no topo das buscas.`}
         </Text>
         <Button title="Ver meus destaques" onPress={() => router.replace('/conta/destaques' as never)} />
+        <Button title="Voltar" variant="outline" onPress={() => router.back()} />
+      </ScrollView>
+    );
+  }
+
+  if (payment?.method === 'card' && payment.status === 'pending') {
+    return (
+      <ScrollView contentContainerStyle={styles.container}>
+        <Text style={styles.h1}>Pagamento em análise</Text>
+        <Notice>O Mercado Pago está conferindo o pagamento com o cartão. Esta tela muda sozinha quando terminar.</Notice>
         <Button title="Voltar" variant="outline" onPress={() => router.back()} />
       </ScrollView>
     );
@@ -175,10 +200,24 @@ export default function Destacar() {
         </View>
       )}
 
-      <Notice>Pagamento por Pix, direto no app, sem taxa extra.</Notice>
+      <Text style={styles.label}>Como você quer pagar?</Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Chip label="Pix" selected={method === 'pix'} onPress={() => setMethod('pix')} />
+        <Chip label="Cartão" selected={method === 'card'} onPress={() => setMethod('card')} />
+      </View>
       {!!error && <Notice tone="warn">{error}</Notice>}
 
-      <Button title={`Pagar ${formatPrice(price)} com Pix`} onPress={pay} loading={loading} />
+      {method === 'pix' ? (
+        <>
+          <Notice>Pix direto no app, sem taxa extra. O QR Code aparece na próxima tela.</Notice>
+          <Button title={`Pagar ${formatPrice(price)} com Pix`} onPress={pay} loading={loading} />
+        </>
+      ) : (
+        <>
+          <Notice>À vista, em crédito ou débito. Os dados do cartão vão direto para o Mercado Pago; o 0800 não vê nem guarda.</Notice>
+          <CardPayment amount={price} email={email} onPay={payCard} />
+        </>
+      )}
       <Button title="Voltar" variant="outline" onPress={() => router.back()} />
     </ScrollView>
   );
