@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Dimensions, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 
 import { Button, Chip, colors, Empty, Loading, PriceTag } from '@/components/ui';
 import { useUserId } from '@/lib/auth';
@@ -63,17 +63,57 @@ export default function Anuncio() {
   }, [id]);
 
   if (item === undefined) return <Loading />;
-  if (item === null) return <Empty>Este anúncio não existe mais.</Empty>;
+  if (item === null)
+    return (
+      <View style={{ flex: 1 }}>
+        <Empty>Este anúncio não existe mais.</Empty>
+        <View style={{ padding: 16 }}>
+          <Button title="Ver outros anúncios no 0800" variant="outline" onPress={goHome} />
+        </View>
+      </View>
+    );
 
   const isOwner = item.user_id === userId;
+  const listing = item;
+
+  async function share() {
+    const url = adLink(id);
+    const text = `${listing.title} por ${formatPrice(listing.price)} no 0800`;
+    if (Platform.OS !== 'web') {
+      await Share.share({ message: `${text}\n${url}`, url });
+      return;
+    }
+    // No celular abre a lista do sistema (WhatsApp, Instagram...); no PC copia o link
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: listing.title, text, url });
+      } catch {
+        // pessoa fechou a lista sem escolher
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setMessage('Link copiado! Cole no WhatsApp, Instagram ou onde quiser.');
+    } catch {
+      setMessage(`Copie o link: ${url}`);
+    }
+  }
+
+  function needLogin() {
+    if (typeof localStorage !== 'undefined') localStorage.setItem('voltar', `/anuncio/${id}`);
+    router.push('/entrar' as never);
+  }
 
   async function toggleFavorite() {
+    if (!userId) return needLogin();
     if (favorite) await supabase.from('favorites').delete().eq('listing_id', id);
     else await supabase.from('favorites').insert({ listing_id: id });
     setFavorite(!favorite);
   }
 
   async function openChat() {
+    if (!userId) return needLogin();
     setBusy(true);
     const { data, error } = await supabase.rpc('start_conversation', { p_listing_id: id });
     setBusy(false);
@@ -94,6 +134,7 @@ export default function Anuncio() {
   }
 
   async function report(reason: string) {
+    if (!userId) return needLogin();
     const { error } = await supabase.from('reports').insert({ listing_id: id, reason });
     setReporting(false);
     setMessage(error ? error.message : 'Denúncia enviada. Obrigado por avisar!');
@@ -134,7 +175,7 @@ export default function Anuncio() {
 
         {!!item.description && <Text style={styles.desc}>{item.description}</Text>}
 
-        <Pressable style={styles.seller} onPress={() => router.push(`/perfil/${item.user_id}` as never)}>
+        <Pressable style={styles.seller} onPress={() => (userId ? router.push(`/perfil/${item.user_id}` as never) : needLogin())}>
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={{ fontWeight: '700', color: colors.text }}>{item.seller?.name || 'Vendedor'}</Text>
             {item.seller && (
@@ -145,6 +186,8 @@ export default function Anuncio() {
           </View>
           <Text style={{ color: colors.primaryText, fontWeight: '700' }}>Ver perfil ›</Text>
         </Pressable>
+
+        <Button title="🔗 Compartilhar anúncio" variant="outline" onPress={share} />
 
         {!!message && <Text style={{ color: colors.text }}>{message}</Text>}
 
@@ -170,7 +213,11 @@ export default function Anuncio() {
           </View>
         ) : (
           <View style={{ gap: 10 }}>
-            <Button title="💬 Conversar com o vendedor" onPress={openChat} loading={busy} />
+            <Button
+              title={userId ? '💬 Conversar com o vendedor' : '💬 Entrar para conversar com o vendedor'}
+              onPress={openChat}
+              loading={busy}
+            />
             {reporting ? (
               <View style={styles.wrap}>
                 {REASONS.map((r) => (
@@ -185,9 +232,25 @@ export default function Anuncio() {
             )}
           </View>
         )}
+        {!router.canGoBack() && (
+          <Button title="🏠 Ver mais anúncios no 0800" variant="outline" onPress={goHome} />
+        )}
       </View>
     </ScrollView>
   );
+}
+
+// Endereço do anúncio para mandar a outras pessoas (ex.: https://luizluidita.github.io/0800/anuncio/abc)
+function adLink(id: string) {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    const base = window.location.pathname.replace(/\/anuncio\/.*$/, '');
+    return `${window.location.origin}${base}/anuncio/${id}`;
+  }
+  return `https://luizluidita.github.io/0800/anuncio/${id}`;
+}
+
+function goHome() {
+  router.replace('/' as never);
 }
 
 const styles = StyleSheet.create({
