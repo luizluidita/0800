@@ -79,3 +79,43 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
 });
+
+/** Cartão pequeno para listas na horizontal (Também podem te interessar, Vistos recentemente). */
+export function MiniCard({ item }: { item: ListingSummary }) {
+  const cover = photoUrl(item.photos[0]);
+  return (
+    <Pressable
+      onPress={() => router.push(`/anuncio/${item.id}`)}
+      style={({ pressed }) => [mini.card, pressed && { opacity: 0.8 }]}>
+      {cover ? (
+        <Image source={{ uri: cover }} style={mini.photo} contentFit="cover" transition={150} />
+      ) : (
+        <View style={[mini.photo, styles.noPhoto]}>
+          <Text style={{ fontSize: 28 }}>📷</Text>
+        </View>
+      )}
+      <View style={{ padding: 10, gap: 6 }}>
+        <Text numberOfLines={2} style={mini.title}>
+          {item.title}
+        </Text>
+        <PriceTag size={14}>{formatPrice(item.price)}</PriceTag>
+        <Text numberOfLines={1} style={styles.meta}>
+          {item.city}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+const mini = StyleSheet.create({
+  card: {
+    width: 160,
+    backgroundColor: colors.card,
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  photo: { width: 160, height: 130, backgroundColor: colors.border },
+  title: { fontSize: 14, color: colors.text, minHeight: 36 },
+});

@@ -1,17 +1,35 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Dimensions, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Avatar } from '@/components/avatar';
+import { Icon } from '@/components/icon';
+import { MiniCard } from '@/components/listing-card';
 import { Button, Chip, colors, Empty, Loading, PriceTag } from '@/components/ui';
+import { getProfileSummary, type ProfileSummary } from '@/lib/account';
 import { useUserId } from '@/lib/auth';
-import { formatPrice, timeAgo } from '@/lib/format';
+import { formatPrice, plural } from '@/lib/format';
+import { addRecentListing, getRecentListings } from '@/lib/prefs';
 import { photoUrl, PHOTO_BUCKET, supabase } from '@/lib/supabase';
-import { daysLeft, type ListingStatus } from '@/lib/types';
+import { daysLeft, LISTING_SUMMARY_FIELDS, type ListingStatus, type ListingSummary } from '@/lib/types';
 
 type Listing = {
   id: string;
   user_id: string;
+  category_id: number;
   title: string;
   description: string;
   price: number;
@@ -22,38 +40,88 @@ type Listing = {
   status: ListingStatus;
   created_at: string;
   expires_at: string;
-  seller: { name: string; created_at: string } | null;
+  seller: { name: string; city: string | null; created_at: string } | null;
   category: { name: string; icon: string } | null;
 };
 
 const REASONS = ['Golpe ou fraude', 'Produto proibido', 'Conteúdo ofensivo', 'Anúncio repetido', 'Outro'];
-const WIDTH = Dimensions.get('window').width;
+const MAX_WIDTH = 640;
 
 export default function Anuncio() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const userId = useUserId();
+  const insets = useSafeAreaInsets();
+  const width = Math.min(useWindowDimensions().width, MAX_WIDTH);
+  const photoHeight = Math.round(width * 0.8);
+
   const [item, setItem] = useState<Listing | null | undefined>(undefined);
+  const [summary, setSummary] = useState<ProfileSummary | null>(null);
+  const [similar, setSimilar] = useState<ListingSummary[]>([]);
+  const [recent, setRecent] = useState<ListingSummary[]>([]);
   const [favorite, setFavorite] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [reporting, setReporting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [photoIndex, setPhotoIndex] = useState(0);
+  const [scrolled, setScrolled] = useState(false);
+  const [fullDesc, setFullDesc] = useState(false);
 
   const load = useCallback(async () => {
     const { data } = await supabase
       .from('listings')
       .select(
-        'id,user_id,title,description,price,condition,city,neighborhood,photos,status,created_at,expires_at,' +
-          'seller:profiles(name,created_at),category:categories(name,icon)',
+        'id,user_id,category_id,title,description,price,condition,city,neighborhood,photos,status,created_at,expires_at,' +
+          'seller:profiles(name,city,created_at),category:categories(name,icon)',
       )
       .eq('id', id)
       .maybeSingle();
-    setItem(data as unknown as Listing | null);
-    const fav = await supabase.from('favorites').select('listing_id').eq('listing_id', id).maybeSingle();
-    setFavorite(!!fav.data);
-  }, [id]);
+    const listing = data as unknown as Listing | null;
+    setItem(listing);
+    if (!listing) return;
+
+    getProfileSummary(listing.user_id).then(setSummary);
+
+    // Também podem te interessar: mesma categoria, os da mesma cidade primeiro
+    supabase
+      .from('listings')
+      .select(LISTING_SUMMARY_FIELDS)
+      .eq('category_id', listing.category_id)
+      .eq('status', 'active')
+      .gt('expires_at', new Date().toISOString())
+      .neq('id', listing.id)
+      .order('bumped_at', { ascending: false })
+      .limit(20)
+      .then(({ data: rows }) => {
+        const list = (rows as ListingSummary[]) ?? [];
+        const near = list.filter((l) => l.city === listing.city);
+        const far = list.filter((l) => l.city !== listing.city);
+        setSimilar([...near, ...far].slice(0, 10));
+      });
+
+    // Vistos recentemente: guardados neste aparelho
+    const ids = getRecentListings().filter((x) => x !== listing.id).slice(0, 10);
+    addRecentListing(listing.id);
+    if (ids.length) {
+      supabase
+        .from('listings')
+        .select(LISTING_SUMMARY_FIELDS)
+        .in('id', ids)
+        .then(({ data: rows }) => {
+          const byId = new Map(((rows as ListingSummary[]) ?? []).map((r) => [r.id, r]));
+          setRecent(ids.map((x) => byId.get(x)).filter((x): x is ListingSummary => !!x));
+        });
+    } else setRecent([]);
+
+    if (userId) {
+      const fav = await supabase.from('favorites').select('listing_id').eq('listing_id', id).maybeSingle();
+      setFavorite(!!fav.data);
+    }
+  }, [id, userId]);
 
   useEffect(() => {
+    setPhotoIndex(0);
+    setFullDesc(false);
     load();
   }, [load]);
 
@@ -65,7 +133,7 @@ export default function Anuncio() {
   if (item === undefined) return <Loading />;
   if (item === null)
     return (
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, paddingTop: insets.top + 40 }}>
         <Empty>Este anúncio não existe mais.</Empty>
         <View style={{ padding: 16 }}>
           <Button title="Ver outros anúncios no 0800" variant="outline" onPress={goHome} />
@@ -73,8 +141,28 @@ export default function Anuncio() {
       </View>
     );
 
-  const isOwner = item.user_id === userId;
   const listing = item;
+  const isOwner = listing.user_id === userId;
+  const sellerName = listing.seller?.name || 'Usuário do 0800';
+  const sellerSince = listing.seller
+    ? new Date(listing.seller.created_at).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+    : '';
+  const longDesc = (listing.description || '').length > 280;
+
+  function needLogin() {
+    if (typeof localStorage !== 'undefined') localStorage.setItem('voltar', `/anuncio/${id}`);
+    router.push('/entrar' as never);
+  }
+
+  function back() {
+    if (router.canGoBack()) router.back();
+    else goHome();
+  }
+
+  function openProfile() {
+    if (!userId) return needLogin();
+    router.push(`/perfil/${listing.user_id}` as never);
+  }
 
   async function share() {
     const url = adLink(id);
@@ -100,11 +188,6 @@ export default function Anuncio() {
     }
   }
 
-  function needLogin() {
-    if (typeof localStorage !== 'undefined') localStorage.setItem('voltar', `/anuncio/${id}`);
-    router.push('/entrar' as never);
-  }
-
   async function toggleFavorite() {
     if (!userId) return needLogin();
     if (favorite) await supabase.from('favorites').delete().eq('listing_id', id);
@@ -127,10 +210,9 @@ export default function Anuncio() {
   }
 
   async function remove() {
-    if (!item) return;
-    if (item.photos.length) await supabase.storage.from(PHOTO_BUCKET).remove(item.photos);
+    if (listing.photos.length) await supabase.storage.from(PHOTO_BUCKET).remove(listing.photos);
     await supabase.from('listings').delete().eq('id', id);
-    router.back();
+    back();
   }
 
   async function report(reason: string) {
@@ -140,104 +222,320 @@ export default function Anuncio() {
     setMessage(error ? error.message : 'Denúncia enviada. Obrigado por avisar!');
   }
 
+  function onScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
+    const s = e.nativeEvent.contentOffset.y > photoHeight - 70;
+    if (s !== scrolled) setScrolled(s);
+  }
+
+  function onPhotoScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
+    const i = Math.round(e.nativeEvent.contentOffset.x / width);
+    if (i !== photoIndex) setPhotoIndex(i);
+  }
+
+  const created = new Date(listing.created_at);
+
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-      {item.photos.length ? (
-        <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
-          {item.photos.map((p) => (
-            <Image key={p} source={{ uri: photoUrl(p) }} style={{ width: WIDTH, height: WIDTH * 0.75 }} contentFit="cover" />
-          ))}
-        </ScrollView>
-      ) : (
-        <View style={[styles.noPhoto, { width: WIDTH, height: WIDTH * 0.5 }]}>
-          <Text style={{ fontSize: 40 }}>📷</Text>
-        </View>
-      )}
-
-      <View style={styles.body}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <PriceTag size={24}>{formatPrice(item.price)}</PriceTag>
-          {!isOwner && (
-            <Text onPress={toggleFavorite} style={{ fontSize: 28 }}>
-              {favorite ? '❤️' : '🤍'}
-            </Text>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={32}
+        contentContainerStyle={{ paddingBottom: isOwner ? 40 : 110 + insets.bottom }}>
+        <View style={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' }}>
+          {/* Fotos */}
+          {listing.photos.length ? (
+            <View>
+              <ScrollView
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                onScroll={onPhotoScroll}
+                scrollEventThrottle={32}>
+                {listing.photos.map((p) => (
+                  <Image
+                    key={p}
+                    source={{ uri: photoUrl(p) }}
+                    style={{ width, height: photoHeight, backgroundColor: colors.border }}
+                    contentFit="cover"
+                  />
+                ))}
+              </ScrollView>
+              {listing.photos.length > 1 && (
+                <Text style={styles.counter}>
+                  📷 {photoIndex + 1}/{listing.photos.length}
+                </Text>
+              )}
+            </View>
+          ) : (
+            <View style={[styles.noPhoto, { width, height: Math.round(width * 0.6) }]}>
+              <Text style={{ fontSize: 40 }}>📷</Text>
+            </View>
           )}
-        </View>
-        <Text style={styles.title}>{item.title}</Text>
-        <Text style={styles.meta}>
-          {item.category ? `${item.category.icon} ${item.category.name} · ` : ''}
-          {item.condition === 'new' ? 'Novo' : 'Usado'} · {timeAgo(item.created_at)}
-        </Text>
-        <Text style={styles.meta}>📍 {[item.neighborhood, item.city].filter(Boolean).join(', ')}</Text>
-        {item.status !== 'active' && (
-          <Text style={styles.status}>{item.status === 'sold' ? 'Vendido' : 'Pausado'}</Text>
-        )}
 
-        {!!item.description && <Text style={styles.desc}>{item.description}</Text>}
+          <View style={styles.body}>
+            {/* Preço, título e anunciante */}
+            <PriceTag size={24}>{formatPrice(listing.price)}</PriceTag>
+            <Text style={styles.title}>{listing.title}</Text>
+            <Text style={styles.meta}>📍 {[listing.neighborhood, listing.city].filter(Boolean).join(', ')}</Text>
+            {listing.status !== 'active' && (
+              <Text style={styles.status}>{listing.status === 'sold' ? 'Vendido' : 'Pausado'}</Text>
+            )}
 
-        <Pressable style={styles.seller} onPress={() => (userId ? router.push(`/perfil/${item.user_id}` as never) : needLogin())}>
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text style={{ fontWeight: '700', color: colors.text }}>{item.seller?.name || 'Vendedor'}</Text>
-            {item.seller && (
-              <Text style={styles.meta}>
-                No 0800 desde {new Date(item.seller.created_at).toLocaleDateString('pt-BR')}
+            <Pressable style={styles.sellerRow} onPress={openProfile} accessibilityRole="button">
+              <Avatar name={sellerName} size={48} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.sellerName} numberOfLines={1}>
+                  {sellerName}
+                </Text>
+                {!!sellerSince && <Text style={styles.meta}>No 0800 desde {sellerSince}</Text>}
+              </View>
+              <View style={styles.ratingBox}>
+                {summary?.rating != null && summary.reviews > 0 ? (
+                  <Text style={styles.ratingText}>
+                    {summary.rating.toFixed(1).replace('.', ',')} <Text style={styles.star}>★</Text>
+                  </Text>
+                ) : (
+                  <Text style={[styles.meta, { textAlign: 'center' }]}>Sem{'\n'}avaliações</Text>
+                )}
+              </View>
+            </Pressable>
+
+            {!!message && <Text style={styles.message}>{message}</Text>}
+
+            {/* Ações do dono */}
+            {isOwner && (
+              <View style={{ gap: 10 }}>
+                <Text style={styles.meta}>
+                  {new Date(listing.expires_at).getTime() > Date.now()
+                    ? `Seu anúncio fica no ar por mais ${daysLeft(listing.expires_at)} dias.`
+                    : 'Seu anúncio expirou. Anuncie de novo em Conta › Meus anúncios.'}
+                </Text>
+                <Button title="🔗 Compartilhar anúncio" onPress={share} />
+                <Button title="✏️ Editar anúncio" variant="outline" onPress={() => router.push(`/conta/editar/${id}` as never)} />
+                {listing.status !== 'sold' && (
+                  <Button title="Marcar como vendido" variant="outline" onPress={() => setStatus('sold')} />
+                )}
+                {listing.status === 'active' ? (
+                  <Button title="Pausar anúncio" variant="outline" onPress={() => setStatus('paused')} />
+                ) : (
+                  <Button title="Reativar anúncio" variant="outline" onPress={() => setStatus('active')} />
+                )}
+                <Button
+                  title={confirmDelete ? 'Toque de novo para apagar de vez' : 'Apagar anúncio'}
+                  variant="danger"
+                  onPress={() => (confirmDelete ? remove() : setConfirmDelete(true))}
+                />
+              </View>
+            )}
+
+            {/* Descrição */}
+            {!!listing.description && (
+              <View style={styles.section}>
+                <Text style={styles.h2}>Descrição</Text>
+                <Text style={styles.desc} numberOfLines={fullDesc || !longDesc ? undefined : 6}>
+                  {listing.description}
+                </Text>
+                {longDesc && (
+                  <Text style={styles.link} onPress={() => setFullDesc(!fullDesc)}>
+                    {fullDesc ? 'Mostrar menos' : 'Ver descrição completa'}
+                  </Text>
+                )}
+              </View>
+            )}
+
+            {/* Detalhes */}
+            <View style={styles.section}>
+              <Text style={styles.h2}>Detalhes</Text>
+              <Detail label="Categoria" value={listing.category ? `${listing.category.icon} ${listing.category.name}` : '—'} />
+              <Detail label="Condição" value={listing.condition === 'new' ? 'Novo' : 'Usado'} />
+              <Detail label="Bairro" value={listing.neighborhood || '—'} />
+              <Detail label="Cidade" value={listing.city} />
+            </View>
+          </View>
+
+          {/* Também podem te interessar */}
+          {similar.length > 0 && <Shelf title="Também podem te interessar" items={similar} />}
+
+          <View style={styles.body}>
+            {/* Sobre o anunciante */}
+            <View style={styles.section}>
+              <Text style={styles.h2}>Sobre o anunciante</Text>
+              <View style={styles.aboutCard}>
+                <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+                  <Avatar name={sellerName} size={64} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.verified}>✓ E-MAIL CONFIRMADO</Text>
+                    <Text style={[styles.sellerName, { fontSize: 18 }]}>{sellerName}</Text>
+                  </View>
+                </View>
+
+                <View style={{ gap: 8 }}>
+                  {!!sellerSince && <Text style={styles.aboutLine}>📅 No 0800 desde {sellerSince}</Text>}
+                  <Text style={styles.aboutLine}>📍 {listing.seller?.city || listing.city}</Text>
+                </View>
+
+                <Button title="Ver perfil do anunciante" variant="outline" onPress={openProfile} />
+
+                <View style={styles.divider} />
+
+                <Text style={styles.h3}>Histórico no 0800</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {summary?.rating != null && summary.reviews > 0 ? (
+                    <>
+                      <Text style={[styles.sellerName, { fontSize: 18 }]}>
+                        {summary.rating.toFixed(1).replace('.', ',')}
+                      </Text>
+                      <Text style={[styles.star, { fontSize: 18 }]}>{stars(summary.rating)}</Text>
+                      <Text style={styles.link} onPress={openProfile}>
+                        {plural(summary.reviews, 'avaliação', 'avaliações')}
+                      </Text>
+                    </>
+                  ) : (
+                    <Text style={styles.meta}>Ainda sem avaliações</Text>
+                  )}
+                </View>
+                <View style={styles.stats}>
+                  <Stat value={summary?.sold ?? 0} label={'Vendas\nconcluídas'} />
+                  <Stat value={summary?.active ?? 0} label={'Anúncios\nno ar'} />
+                </View>
+              </View>
+            </View>
+
+            {/* Segurança */}
+            <View style={styles.tip}>
+              <Text style={[styles.h3, { marginBottom: 4 }]}>🛡️ Dica de segurança</Text>
+              <Text style={styles.tipText}>
+                Combine a entrega em um lugar público e movimentado. Veja o produto antes de pagar e nunca pague adiantado.
               </Text>
-            )}
+            </View>
           </View>
-          <Text style={{ color: colors.primaryText, fontWeight: '700' }}>Ver perfil ›</Text>
-        </Pressable>
 
-        <Button title="🔗 Compartilhar anúncio" variant="outline" onPress={share} />
+          {/* Vistos recentemente */}
+          {recent.length > 0 && <Shelf title="Vistos recentemente" items={recent} />}
 
-        {!!message && <Text style={{ color: colors.text }}>{message}</Text>}
-
-        {isOwner ? (
-          <View style={{ gap: 10 }}>
+          <View style={styles.body}>
+            {!isOwner &&
+              (reporting ? (
+                <View style={styles.wrap}>
+                  {REASONS.map((r) => (
+                    <Chip key={r} label={r} onPress={() => report(r)} />
+                  ))}
+                  <Chip label="Cancelar" onPress={() => setReporting(false)} />
+                </View>
+              ) : (
+                <Text style={styles.meta}>
+                  Algo errado com este anúncio?{' '}
+                  <Text style={{ color: colors.danger, fontWeight: '700' }} onPress={() => setReporting(true)}>
+                    Denunciar
+                  </Text>
+                </Text>
+              ))}
             <Text style={styles.meta}>
-              {new Date(item.expires_at).getTime() > Date.now()
-                ? `Seu anúncio fica no ar por mais ${daysLeft(item.expires_at)} dias.`
-                : 'Seu anúncio expirou. Anuncie de novo em Conta › Meus anúncios.'}
+              Publicado em {created.toLocaleDateString('pt-BR')} às{' '}
+              {created.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
             </Text>
-            <Button title="✏️ Editar anúncio" variant="outline" onPress={() => router.push(`/conta/editar/${id}` as never)} />
-            {item.status !== 'sold' && <Button title="Marcar como vendido" onPress={() => setStatus('sold')} />}
-            {item.status === 'active' ? (
-              <Button title="Pausar anúncio" variant="outline" onPress={() => setStatus('paused')} />
-            ) : (
-              <Button title="Reativar anúncio" variant="outline" onPress={() => setStatus('active')} />
-            )}
-            <Button
-              title={confirmDelete ? 'Toque de novo para apagar de vez' : 'Apagar anúncio'}
-              variant="danger"
-              onPress={() => (confirmDelete ? remove() : setConfirmDelete(true))}
-            />
           </View>
-        ) : (
-          <View style={{ gap: 10 }}>
+        </View>
+      </ScrollView>
+
+      {/* Barra do topo, sempre visível: discreta sobre a foto, sólida ao descer */}
+      <View
+        style={[
+          styles.topBar,
+          { paddingTop: insets.top + 8 },
+          scrolled && { backgroundColor: colors.card, borderBottomWidth: 1, borderBottomColor: colors.border },
+        ]}>
+        <RoundButton label="Voltar" onPress={back} solid={scrolled}>
+          <Icon name="back" color={scrolled ? colors.text : '#fff'} />
+        </RoundButton>
+        <Text style={[styles.topTitle, { opacity: scrolled ? 1 : 0 }]} numberOfLines={1}>
+          {listing.title}
+        </Text>
+        {!isOwner && (
+          <RoundButton label={favorite ? 'Tirar dos favoritos' : 'Favoritar'} onPress={toggleFavorite} solid={scrolled}>
+            <Icon name="heart" color={favorite ? '#FF4D6D' : scrolled ? colors.text : '#fff'} filled={favorite} />
+          </RoundButton>
+        )}
+        <RoundButton label="Compartilhar" onPress={share} solid={scrolled}>
+          <Icon name="share" color={scrolled ? colors.text : '#fff'} />
+        </RoundButton>
+      </View>
+
+      {/* Barra de baixo fixa para quem quer comprar */}
+      {!isOwner && (
+        <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
+          <View style={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' }}>
             <Button
-              title={userId ? '💬 Conversar com o vendedor' : '💬 Entrar para conversar com o vendedor'}
+              title={userId ? '💬 Conversar com o vendedor' : '💬 Entrar para conversar'}
               onPress={openChat}
               loading={busy}
             />
-            {reporting ? (
-              <View style={styles.wrap}>
-                {REASONS.map((r) => (
-                  <Chip key={r} label={r} onPress={() => report(r)} />
-                ))}
-                <Chip label="Cancelar" onPress={() => setReporting(false)} />
-              </View>
-            ) : (
-              <Text style={styles.report} onPress={() => setReporting(true)}>
-                ⚠️ Denunciar este anúncio
-              </Text>
-            )}
           </View>
-        )}
-        {!router.canGoBack() && (
-          <Button title="🏠 Ver mais anúncios no 0800" variant="outline" onPress={goHome} />
-        )}
-      </View>
-    </ScrollView>
+        </View>
+      )}
+    </View>
   );
+}
+
+function RoundButton({
+  children,
+  onPress,
+  label,
+  solid,
+}: {
+  children: React.ReactNode;
+  onPress: () => void;
+  label: string;
+  solid: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [
+        styles.round,
+        solid ? { backgroundColor: 'transparent' } : { backgroundColor: 'rgba(11,27,51,0.45)' },
+        pressed && { opacity: 0.6 },
+      ]}>
+      {children}
+    </Pressable>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.detail}>
+      <Text style={[styles.meta, { fontSize: 15, flex: 1 }]}>{label}</Text>
+      <Text style={[styles.detailValue, { flex: 1 }]}>{value}</Text>
+    </View>
+  );
+}
+
+function Stat({ value, label }: { value: number; label: string }) {
+  return (
+    <View style={{ flex: 1, gap: 2 }}>
+      <Text style={{ fontSize: 24, fontWeight: '900', color: colors.text }}>{value}</Text>
+      <Text style={styles.meta}>{label}</Text>
+    </View>
+  );
+}
+
+function Shelf({ title, items }: { title: string; items: ListingSummary[] }) {
+  return (
+    <View style={{ gap: 12, marginTop: 24 }}>
+      <Text style={[styles.h2, { paddingHorizontal: 16 }]}>{title}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}>
+        {items.map((i) => (
+          <MiniCard key={i.id} item={i} />
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+function stars(rating: number) {
+  const full = Math.round(rating);
+  return '★'.repeat(full) + '☆'.repeat(5 - full);
 }
 
 // Endereço do anúncio para mandar a outras pessoas (ex.: https://luizluidita.github.io/0800/anuncio/abc)
@@ -255,23 +553,82 @@ function goHome() {
 
 const styles = StyleSheet.create({
   noPhoto: { backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  body: { padding: 16, gap: 10 },
-  price: { fontSize: 26, fontWeight: '800', color: colors.text },
-  title: { fontSize: 18, color: colors.text },
-  meta: { fontSize: 13, color: colors.muted },
-  status: { color: colors.accent, fontWeight: '700' },
-  desc: { fontSize: 15, color: colors.text, lineHeight: 22, marginTop: 6 },
-  seller: {
-    padding: 12,
-    backgroundColor: colors.card,
+  counter: {
+    position: 'absolute',
+    right: 12,
+    bottom: 12,
+    backgroundColor: 'rgba(11,27,51,0.6)',
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 13,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: 12,
+    overflow: 'hidden',
+  },
+  body: { paddingHorizontal: 16, paddingTop: 16, gap: 10 },
+  title: { fontSize: 22, fontWeight: '800', color: colors.text, lineHeight: 28 },
+  meta: { fontSize: 13, color: colors.muted, lineHeight: 18 },
+  status: { color: colors.accent, fontWeight: '700' },
+  message: { color: colors.text, backgroundColor: colors.primarySoft, padding: 12, borderRadius: 12, overflow: 'hidden' },
+  sellerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    marginTop: 4,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: colors.border,
+  },
+  sellerName: { fontSize: 16, fontWeight: '800', color: colors.text },
+  ratingBox: { borderLeftWidth: 1, borderLeftColor: colors.border, paddingLeft: 12, minWidth: 64, alignItems: 'center' },
+  ratingText: { fontSize: 16, fontWeight: '800', color: colors.text },
+  star: { color: '#F5A623' },
+  section: { gap: 10, marginTop: 14 },
+  h2: { fontSize: 20, fontWeight: '800', color: colors.text },
+  h3: { fontSize: 16, fontWeight: '800', color: colors.text },
+  desc: { fontSize: 15, color: colors.text, lineHeight: 22 },
+  link: { color: colors.primaryText, fontWeight: '700', fontSize: 15 },
+  detail: { flexDirection: 'row', paddingVertical: 4 },
+  detailValue: { fontSize: 15, fontWeight: '700', color: colors.text },
+  aboutCard: {
+    backgroundColor: colors.card,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
+    padding: 16,
+    gap: 14,
+  },
+  verified: { fontSize: 11, fontWeight: '800', color: colors.ok, letterSpacing: 0.5 },
+  aboutLine: { fontSize: 15, color: colors.text },
+  divider: { height: 1, backgroundColor: colors.border },
+  stats: { flexDirection: 'row', gap: 12 },
+  tip: { backgroundColor: colors.warnSoft, borderRadius: 14, padding: 14, marginTop: 14 },
+  tipText: { color: colors.text, fontSize: 14, lineHeight: 20 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  topBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginVertical: 6,
+    paddingHorizontal: 12,
+    paddingBottom: 8,
   },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  report: { color: colors.danger, textAlign: 'center', padding: 8 },
+  topTitle: { flex: 1, fontSize: 16, fontWeight: '800', color: colors.text },
+  round: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  bottomBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    backgroundColor: colors.card,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
 });

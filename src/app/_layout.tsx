@@ -58,7 +58,7 @@ function RootNavigator() {
       </Stack.Protected>
 
       {/* Link de anúncio abre para qualquer pessoa, mesmo sem conta */}
-      <Stack.Screen name="anuncio/[id]" options={{ title: 'Anúncio' }} />
+      <Stack.Screen name="anuncio/[id]" options={{ headerShown: false }} />
 
       <Stack.Protected guard={!session}>
         <Stack.Screen name="entrar" options={{ headerShown: false }} />
