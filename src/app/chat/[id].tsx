@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ReviewBox } from '@/components/review-box';
 import { colors } from '@/components/ui';
 import { useUserId } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
@@ -92,13 +93,14 @@ export default function Chat() {
             return (
               <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
                 <Text style={{ color: mine ? '#fff' : colors.text, fontSize: 15 }}>{item.body}</Text>
-                <Text style={[styles.time, { color: mine ? '#d9f2ec' : colors.muted }]}>
+                <Text style={[styles.time, { color: mine ? 'rgba(255,255,255,0.8)' : colors.muted }]}>
                   {new Date(item.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                 </Text>
               </View>
             );
           }}
         />
+        <ReviewBox conversationId={id} />
         <View style={styles.inputRow}>
           <TextInput
             style={styles.input}

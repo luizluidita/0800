@@ -23,3 +23,13 @@ export function timeAgo(iso: string): string {
   if (days < 30) return `há ${days} dias`;
   return new Date(iso).toLocaleDateString('pt-BR');
 }
+
+export function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  return ((parts[0][0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+}
+
+export function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}

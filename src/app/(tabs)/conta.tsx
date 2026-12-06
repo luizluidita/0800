@@ -1,81 +1,168 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { ListingCard } from '@/components/listing-card';
-import { Button, colors, Empty, Field } from '@/components/ui';
+import { Avatar } from '@/components/avatar';
+import { colors, MenuCard, MenuRow, SectionTitle } from '@/components/ui';
+import { countFeatured, getProfileSummary, ratingText, type ProfileSummary } from '@/lib/account';
 import { useAuth } from '@/lib/auth';
+import { getLangPref, getThemePref, LANG_LABEL, THEME_LABEL } from '@/lib/prefs';
 import { supabase } from '@/lib/supabase';
-import { LISTING_SUMMARY_FIELDS, type ListingSummary } from '@/lib/types';
+import { isExpired, LISTING_SUMMARY_FIELDS, type ListingSummary } from '@/lib/types';
+
+type Counts = { active: number; featured: number; favorites: number; alerts: number };
 
 export default function Conta() {
   const { session } = useAuth();
   const userId = session?.user.id;
   const [name, setName] = useState('');
-  const [city, setCity] = useState('');
-  const [phone, setPhone] = useState('');
-  const [mine, setMine] = useState<ListingSummary[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [summary, setSummary] = useState<ProfileSummary | null>(null);
+  const [counts, setCounts] = useState<Counts | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       if (!userId) return;
       supabase
         .from('profiles')
-        .select('name,city,phone')
+        .select('name')
         .eq('id', userId)
-        .single()
-        .then(({ data }) => {
-          setName(data?.name ?? '');
-          setCity(data?.city ?? '');
-          setPhone(data?.phone ?? '');
+        .maybeSingle()
+        .then(({ data }) => setName(data?.name || session?.user.user_metadata?.full_name || ''));
+      getProfileSummary(userId).then(setSummary);
+      Promise.all([
+        supabase.from('listings').select(LISTING_SUMMARY_FIELDS).eq('user_id', userId),
+        supabase.from('favorites').select('listing_id', { count: 'exact', head: true }),
+        supabase.from('saved_searches').select('id', { count: 'exact', head: true }).eq('alert', true),
+      ]).then(([mine, favs, alerts]) => {
+        const list = (mine.data as ListingSummary[] | null) ?? [];
+        setCounts({
+          active: list.filter((l) => l.status === 'active' && !isExpired(l)).length,
+          featured: countFeatured(list),
+          favorites: favs.count ?? 0,
+          alerts: alerts.count ?? 0,
         });
-      supabase
-        .from('listings')
-        .select(LISTING_SUMMARY_FIELDS)
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .then(({ data }) => setMine((data as ListingSummary[]) ?? []));
-    }, [userId]),
+      });
+    }, [userId, session]),
   );
 
-  async function save() {
-    if (!userId) return;
-    setSaving(true);
-    await supabase
-      .from('profiles')
-      .update({ name: name.trim(), city: city.trim() || null, phone: phone.trim() || null })
-      .eq('id', userId);
-    setSaving(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
-  }
+  const go = (path: string) => () => router.push(path as never);
+  const displayName = name || session?.user.email?.split('@')[0] || 'Você';
 
   return (
-    <FlatList
-      data={mine}
-      keyExtractor={(i) => i.id}
-      renderItem={({ item }) => <ListingCard item={item} />}
-      ListEmptyComponent={<Empty>Você ainda não publicou anúncios.</Empty>}
-      ListHeaderComponent={
-        <View style={styles.box}>
-          <Text style={styles.email}>{session?.user.email}</Text>
-          <Field label="Nome" value={name} onChangeText={setName} />
-          <Field label="Cidade" value={city} onChangeText={setCity} />
-          <Field label="Telefone (opcional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-          <Button title={saved ? 'Salvo ✓' : 'Salvar perfil'} onPress={save} loading={saving} />
-          <Button title="Sair da conta" variant="outline" onPress={() => supabase.auth.signOut()} />
-          <Text style={styles.section}>Meus anúncios</Text>
+    <ScrollView contentContainerStyle={styles.container}>
+      <View style={styles.profile}>
+        <Avatar name={displayName} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={styles.name} numberOfLines={1}>
+            {displayName}
+          </Text>
+          <Text style={styles.muted}>{summary ? ratingText(summary) : ' '}</Text>
         </View>
-      }
-      contentContainerStyle={{ paddingBottom: 24 }}
-    />
+        <Pressable onPress={go(`/perfil/${userId}`)} hitSlop={8} style={styles.link}>
+          <Text style={styles.linkText}>Ver perfil</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.promo}>
+        <View style={styles.promoHole} />
+        <View style={styles.promoPrice}>
+          <Text style={styles.promoPriceText}>R$ 4,90</Text>
+        </View>
+        <Text style={styles.promoTitle}>Destaque seu anúncio</Text>
+        <Text style={styles.promoText}>Apareça no início e no topo das buscas. A partir de R$ 4,90 por 7 dias.</Text>
+        <Pressable onPress={go('/conta/destaques')} style={styles.promoBtn}>
+          <Text style={styles.promoBtnText}>Escolher anúncio</Text>
+        </Pressable>
+      </View>
+
+      <SectionTitle>VENDER</SectionTitle>
+      <MenuCard>
+        <MenuRow first label="Meus anúncios" value={counts ? String(counts.active) : ''} onPress={go('/conta/meus-anuncios')} />
+        <MenuRow label="Desempenho" onPress={go('/conta/desempenho')} />
+        <MenuRow
+          label="Meus destaques"
+          value={counts?.featured ? `${counts.featured} ${counts.featured === 1 ? 'ativo' : 'ativos'}` : ''}
+          onPress={go('/conta/destaques')}
+        />
+      </MenuCard>
+
+      <SectionTitle>COMPRAR</SectionTitle>
+      <MenuCard>
+        <MenuRow first label="Favoritos" value={counts ? String(counts.favorites) : ''} onPress={go('/favoritos')} />
+        <MenuRow
+          label="Buscas salvas"
+          value={counts?.alerts ? `${counts.alerts} ${counts.alerts === 1 ? 'alerta' : 'alertas'}` : ''}
+          onPress={go('/conta/buscas')}
+        />
+      </MenuCard>
+
+      <SectionTitle>CONFIGURAÇÕES</SectionTitle>
+      <MenuCard>
+        <MenuRow first label="Tema" value={THEME_LABEL[getThemePref()]} onPress={go('/conta/tema')} />
+        <MenuRow label="Idioma" value={LANG_LABEL[getLangPref()]} onPress={go('/conta/idioma')} />
+        <MenuRow label="Minha conta" onPress={go('/conta/minha-conta')} />
+        <MenuRow label="Notificações" onPress={go('/conta/notificacoes')} />
+        <MenuRow label="Dicas de segurança" onPress={go('/conta/seguranca')} />
+        <MenuRow label="Ajuda" onPress={go('/conta/ajuda')} />
+        <MenuRow label="Privacidade" onPress={go('/conta/privacidade')} />
+        <MenuRow label="Termos de uso" onPress={go('/conta/termos')} />
+        <MenuRow label="Sair" danger onPress={() => supabase.auth.signOut()} />
+      </MenuCard>
+
+      <Text style={[styles.muted, { textAlign: 'center', marginTop: 8 }]}>0800 · versão de testes</Text>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  box: { padding: 16, gap: 12 },
-  email: { color: colors.muted },
-  section: { fontSize: 18, fontWeight: '700', color: colors.text, marginTop: 12 },
+  container: { padding: 16, gap: 10, paddingBottom: 40 },
+  profile: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 8 },
+  name: { fontSize: 19, fontWeight: '800', color: colors.text },
+  muted: { fontSize: 13, color: colors.muted, fontWeight: '500' },
+  link: { minHeight: 44, justifyContent: 'center' },
+  linkText: { color: colors.primaryText, fontWeight: '700', fontSize: 14 },
+  promo: {
+    backgroundColor: colors.primary,
+    borderTopLeftRadius: 28,
+    borderBottomLeftRadius: 28,
+    borderTopRightRadius: 20,
+    borderBottomRightRadius: 20,
+    padding: 16,
+    paddingLeft: 44,
+    gap: 6,
+    marginBottom: 4,
+  },
+  promoHole: {
+    position: 'absolute',
+    left: 18,
+    top: '50%',
+    marginTop: -7,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: colors.bg,
+  },
+  promoPrice: {
+    position: 'absolute',
+    right: 14,
+    top: 14,
+    backgroundColor: colors.tag,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 8,
+    transform: [{ rotate: '4deg' }],
+  },
+  promoPriceText: { color: colors.tagText, fontSize: 12, fontWeight: '900' },
+  promoTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
+  promoText: { color: '#FFFFFF', fontSize: 13, lineHeight: 18, maxWidth: 230 },
+  promoBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+  },
+  promoBtnText: { color: '#1D5BFF', fontSize: 14, fontWeight: '700' },
 });

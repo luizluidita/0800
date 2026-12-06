@@ -11,6 +11,29 @@ export type ListingSummary = {
   photos: string[];
   status: ListingStatus;
   created_at: string;
+  expires_at: string;
+  featured_until: string | null;
 };
 
-export const LISTING_SUMMARY_FIELDS = 'id,title,price,city,neighborhood,photos,status,created_at';
+export const LISTING_SUMMARY_FIELDS =
+  'id,title,price,city,neighborhood,photos,status,created_at,expires_at,featured_until';
+
+/** Planos de destaque e subida (preços do plano do 0800). */
+export const FEATURE_PLANS = [
+  { days: 7, price: 4.9 },
+  { days: 15, price: 8.9 },
+  { days: 30, price: 14.9 },
+] as const;
+export const BUMP_PRICE = 0.99;
+
+export function isExpired(l: Pick<ListingSummary, 'expires_at'>): boolean {
+  return new Date(l.expires_at).getTime() <= Date.now();
+}
+
+export function isFeatured(l: Pick<ListingSummary, 'featured_until'>): boolean {
+  return !!l.featured_until && new Date(l.featured_until).getTime() > Date.now();
+}
+
+export function daysLeft(iso: string): number {
+  return Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000));
+}

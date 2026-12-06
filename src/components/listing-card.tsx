@@ -4,9 +4,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { formatPrice, timeAgo } from '@/lib/format';
 import { photoUrl } from '@/lib/supabase';
-import type { ListingSummary } from '@/lib/types';
+import { isFeatured, type ListingSummary } from '@/lib/types';
 
-import { colors } from './ui';
+import { colors, PriceTag } from './ui';
 
 const STATUS_LABEL = { active: '', paused: 'Pausado', sold: 'Vendido' } as const;
 
@@ -24,10 +24,11 @@ export function ListingCard({ item }: { item: ListingSummary }) {
         </View>
       )}
       <View style={styles.info}>
+        {item.status === 'active' && isFeatured(item) && <Text style={styles.featured}>Destaque</Text>}
         <Text numberOfLines={2} style={styles.title}>
           {item.title}
         </Text>
-        <Text style={styles.price}>{formatPrice(item.price)}</Text>
+        <PriceTag>{formatPrice(item.price)}</PriceTag>
         <Text style={styles.meta} numberOfLines={1}>
           {[item.neighborhood, item.city].filter(Boolean).join(', ')} · {timeAgo(item.created_at)}
         </Text>
@@ -51,13 +52,25 @@ const styles = StyleSheet.create({
   photo: { width: 120, height: 120, backgroundColor: colors.border },
   noPhoto: { alignItems: 'center', justifyContent: 'center' },
   info: { flex: 1, padding: 12, gap: 4 },
-  title: { fontSize: 15, color: colors.text },
+  title: { fontSize: 15, fontWeight: '600', color: colors.text },
+  featured: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.primary,
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderTopRightRadius: 8,
+    borderBottomRightRadius: 8,
+    overflow: 'hidden',
+  },
   price: { fontSize: 18, fontWeight: '700', color: colors.text },
   meta: { fontSize: 12, color: colors.muted },
   badge: {
     alignSelf: 'flex-start',
     backgroundColor: colors.accent,
-    color: '#fff',
+    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '600',
     paddingHorizontal: 8,

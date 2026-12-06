@@ -1,13 +1,13 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Dimensions, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Button, Chip, colors, Empty, Loading } from '@/components/ui';
+import { Button, Chip, colors, Empty, Loading, PriceTag } from '@/components/ui';
 import { useUserId } from '@/lib/auth';
 import { formatPrice, timeAgo } from '@/lib/format';
 import { photoUrl, PHOTO_BUCKET, supabase } from '@/lib/supabase';
-import type { ListingStatus } from '@/lib/types';
+import { daysLeft, type ListingStatus } from '@/lib/types';
 
 type Listing = {
   id: string;
@@ -21,6 +21,7 @@ type Listing = {
   photos: string[];
   status: ListingStatus;
   created_at: string;
+  expires_at: string;
   seller: { name: string; created_at: string } | null;
   category: { name: string; icon: string } | null;
 };
@@ -36,12 +37,13 @@ export default function Anuncio() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [reporting, setReporting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const load = useCallback(async () => {
     const { data } = await supabase
       .from('listings')
       .select(
-        'id,user_id,title,description,price,condition,city,neighborhood,photos,status,created_at,' +
+        'id,user_id,title,description,price,condition,city,neighborhood,photos,status,created_at,expires_at,' +
           'seller:profiles(name,created_at),category:categories(name,icon)',
       )
       .eq('id', id)
@@ -54,6 +56,11 @@ export default function Anuncio() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Conta uma visita (o banco ignora as visitas do próprio dono)
+  useEffect(() => {
+    if (id) supabase.rpc('count_view', { p_listing_id: id }).then(() => {});
+  }, [id]);
 
   if (item === undefined) return <Loading />;
   if (item === null) return <Empty>Este anúncio não existe mais.</Empty>;
@@ -108,7 +115,7 @@ export default function Anuncio() {
 
       <View style={styles.body}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <Text style={styles.price}>{formatPrice(item.price)}</Text>
+          <PriceTag size={24}>{formatPrice(item.price)}</PriceTag>
           {!isOwner && (
             <Text onPress={toggleFavorite} style={{ fontSize: 28 }}>
               {favorite ? '❤️' : '🤍'}
@@ -127,26 +134,39 @@ export default function Anuncio() {
 
         {!!item.description && <Text style={styles.desc}>{item.description}</Text>}
 
-        <View style={styles.seller}>
-          <Text style={{ fontWeight: '600', color: colors.text }}>{item.seller?.name || 'Vendedor'}</Text>
-          {item.seller && (
-            <Text style={styles.meta}>
-              No 0800 desde {new Date(item.seller.created_at).toLocaleDateString('pt-BR')}
-            </Text>
-          )}
-        </View>
+        <Pressable style={styles.seller} onPress={() => router.push(`/perfil/${item.user_id}` as never)}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={{ fontWeight: '700', color: colors.text }}>{item.seller?.name || 'Vendedor'}</Text>
+            {item.seller && (
+              <Text style={styles.meta}>
+                No 0800 desde {new Date(item.seller.created_at).toLocaleDateString('pt-BR')}
+              </Text>
+            )}
+          </View>
+          <Text style={{ color: colors.primaryText, fontWeight: '700' }}>Ver perfil ›</Text>
+        </Pressable>
 
         {!!message && <Text style={{ color: colors.text }}>{message}</Text>}
 
         {isOwner ? (
           <View style={{ gap: 10 }}>
+            <Text style={styles.meta}>
+              {new Date(item.expires_at).getTime() > Date.now()
+                ? `Seu anúncio fica no ar por mais ${daysLeft(item.expires_at)} dias.`
+                : 'Seu anúncio expirou. Anuncie de novo em Conta › Meus anúncios.'}
+            </Text>
+            <Button title="✏️ Editar anúncio" variant="outline" onPress={() => router.push(`/conta/editar/${id}` as never)} />
             {item.status !== 'sold' && <Button title="Marcar como vendido" onPress={() => setStatus('sold')} />}
             {item.status === 'active' ? (
               <Button title="Pausar anúncio" variant="outline" onPress={() => setStatus('paused')} />
             ) : (
               <Button title="Reativar anúncio" variant="outline" onPress={() => setStatus('active')} />
             )}
-            <Button title="Apagar anúncio" variant="danger" onPress={remove} />
+            <Button
+              title={confirmDelete ? 'Toque de novo para apagar de vez' : 'Apagar anúncio'}
+              variant="danger"
+              onPress={() => (confirmDelete ? remove() : setConfirmDelete(true))}
+            />
           </View>
         ) : (
           <View style={{ gap: 10 }}>
@@ -178,7 +198,17 @@ const styles = StyleSheet.create({
   meta: { fontSize: 13, color: colors.muted },
   status: { color: colors.accent, fontWeight: '700' },
   desc: { fontSize: 15, color: colors.text, lineHeight: 22, marginTop: 6 },
-  seller: { padding: 12, backgroundColor: colors.card, borderRadius: 10, gap: 4, marginVertical: 6 },
+  seller: {
+    padding: 12,
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginVertical: 6,
+  },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   report: { color: colors.danger, textAlign: 'center', padding: 8 },
 });
