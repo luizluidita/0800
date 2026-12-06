@@ -53,3 +53,17 @@ export function systemIsDark(): boolean {
 
 export const THEME_LABEL: Record<ThemePref, string> = { auto: 'Automático', claro: 'Claro', escuro: 'Escuro' };
 export const LANG_LABEL: Record<LangPref, string> = { pt: 'Português', es: 'Español' };
+
+/** Anúncios que a pessoa abriu por último neste aparelho (mais recente primeiro). */
+const RECENT_KEY = '0800-vistos';
+export function getRecentListings(): string[] {
+  try {
+    const v = JSON.parse(read(RECENT_KEY) || '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+export function addRecentListing(id: string) {
+  write(RECENT_KEY, JSON.stringify([id, ...getRecentListings().filter((x) => x !== id)].slice(0, 12)));
+}

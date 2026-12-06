@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -15,6 +15,15 @@ function RootNavigator() {
     if (!loading) SplashScreen.hideAsync();
   }, [loading]);
 
+  // Quem abriu um link de anúncio sem estar na conta volta para ele depois de entrar
+  useEffect(() => {
+    if (!session || typeof localStorage === 'undefined') return;
+    const voltar = localStorage.getItem('voltar');
+    if (!voltar) return;
+    localStorage.removeItem('voltar');
+    setTimeout(() => router.push(voltar as never), 50);
+  }, [session]);
+
   if (loading) return null;
 
   return (
@@ -30,7 +39,6 @@ function RootNavigator() {
       {/* Só quem entrou na conta vê o app */}
       <Stack.Protected guard={!!session}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="anuncio/[id]" options={{ title: 'Anúncio' }} />
         <Stack.Screen name="chat/[id]" options={{ title: 'Conversa' }} />
         <Stack.Screen name="perfil/[id]" options={{ title: 'Perfil' }} />
         <Stack.Screen name="conta/meus-anuncios" options={{ title: 'Meus anúncios' }} />
@@ -48,6 +56,9 @@ function RootNavigator() {
         <Stack.Screen name="conta/privacidade" options={{ title: 'Privacidade' }} />
         <Stack.Screen name="conta/termos" options={{ title: 'Termos de uso' }} />
       </Stack.Protected>
+
+      {/* Link de anúncio abre para qualquer pessoa, mesmo sem conta */}
+      <Stack.Screen name="anuncio/[id]" options={{ headerShown: false }} />
 
       <Stack.Protected guard={!session}>
         <Stack.Screen name="entrar" options={{ headerShown: false }} />
