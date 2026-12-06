@@ -1,19 +1,45 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button, colors, Notice, PriceTag } from '@/components/ui';
 import { formatPrice } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { BUMP_PRICE, FEATURE_PLANS } from '@/lib/types';
 
-/** Escolha do destaque (7, 15 ou 30 dias) ou da subida. O pagamento entra na próxima etapa. */
+type Payment = {
+  id: string;
+  status: 'pending' | 'paid' | 'failed' | 'expired';
+  amount: number;
+  pix_code: string | null;
+  pix_qr_base64: string | null;
+  pix_url: string | null;
+  expires_at: string | null;
+};
+
+async function callPayment(body: Record<string, unknown>): Promise<Payment> {
+  const { data, error } = await supabase.functions.invoke('pagamento', { body });
+  if (error) {
+    let msg = 'Não foi possível falar com o pagamento. Tente de novo.';
+    try {
+      const j = await (error as { context?: Response }).context?.json();
+      if (j?.error) msg = j.error;
+    } catch {}
+    throw new Error(msg);
+  }
+  return data.payment as Payment;
+}
+
+/** Escolha do destaque (7, 15 ou 30 dias) ou da subida, e pagamento por Pix. */
 export default function Destacar() {
   const { id, modo } = useLocalSearchParams<{ id: string; modo?: 'destacar' | 'subir' }>();
   const bump = modo === 'subir';
   const [title, setTitle] = useState('');
   const [plan, setPlan] = useState<number>(7);
-  const [asked, setAsked] = useState(false);
+  const [payment, setPayment] = useState<Payment | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     supabase
@@ -24,7 +50,98 @@ export default function Destacar() {
       .then(({ data }) => setTitle(data?.title ?? ''));
   }, [id]);
 
+  // Enquanto o Pix está aberto, confere a cada 5 segundos se já caiu
+  useEffect(() => {
+    if (!payment || payment.status !== 'pending') return;
+    const t = setInterval(() => {
+      callPayment({ acao: 'verificar', payment_id: payment.id })
+        .then(setPayment)
+        .catch(() => {});
+    }, 5000);
+    return () => clearInterval(t);
+  }, [payment]);
+
+  const pay = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      setPayment(await callPayment({ acao: 'criar', listing_id: id, modo: bump ? 'subir' : 'destacar', dias: plan }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Erro no pagamento.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const copy = async () => {
+    if (!payment?.pix_code) return;
+    try {
+      if (Platform.OS === 'web') await navigator.clipboard.writeText(payment.pix_code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 3000);
+    } catch {}
+  };
+
   const price = bump ? BUMP_PRICE : FEATURE_PLANS.find((p) => p.days === plan)!.price;
+
+  if (payment?.status === 'paid') {
+    return (
+      <ScrollView contentContainerStyle={styles.container}>
+        <Text style={styles.big}>✅</Text>
+        <Text style={[styles.h1, { textAlign: 'center' }]}>Pagamento recebido!</Text>
+        <Text style={[styles.label, { textAlign: 'center' }]}>
+          {bump
+            ? 'Seu anúncio já voltou para o topo da busca e da categoria.'
+            : `Seu anúncio está em destaque por ${plan} dias, na tela inicial e no topo das buscas.`}
+        </Text>
+        <Button title="Ver meus destaques" onPress={() => router.replace('/conta/destaques' as never)} />
+        <Button title="Voltar" variant="outline" onPress={() => router.back()} />
+      </ScrollView>
+    );
+  }
+
+  if (payment) {
+    const over = payment.status !== 'pending';
+    return (
+      <ScrollView contentContainerStyle={styles.container}>
+        <Text style={styles.h1}>Pague com Pix</Text>
+        <Text style={styles.muted}>
+          {bump ? 'Subir anúncio' : `Destaque ${plan} dias`} · {formatPrice(payment.amount)}
+        </Text>
+        {over ? (
+          <Notice tone="warn">
+            {payment.status === 'expired' ? 'Este Pix venceu.' : 'Este pagamento não foi concluído.'} Gere um novo para tentar de
+            novo.
+          </Notice>
+        ) : (
+          <>
+            {!!payment.pix_qr_base64 && (
+              <View style={styles.qrBox}>
+                <Image
+                  accessibilityLabel="QR Code do Pix"
+                  source={{ uri: `data:image/png;base64,${payment.pix_qr_base64}` }}
+                  style={styles.qr}
+                />
+              </View>
+            )}
+            <Text style={styles.label}>
+              Abra o app do seu banco, escolha Pix e leia o QR Code. Se estiver pagando pelo mesmo celular, copie o código abaixo
+              e use &quot;Pix copia e cola&quot;.
+            </Text>
+            <View style={styles.box}>
+              <Text selectable numberOfLines={3} style={styles.code}>
+                {payment.pix_code}
+              </Text>
+            </View>
+            <Button title={copied ? 'Código copiado!' : 'Copiar código Pix'} onPress={copy} />
+            <Notice>Assim que o pagamento cair, esta tela muda sozinha. Pode levar alguns segundos.</Notice>
+          </>
+        )}
+        {over && <Button title="Gerar novo Pix" onPress={() => setPayment(null)} />}
+        <Button title="Voltar" variant="outline" onPress={() => router.back()} />
+      </ScrollView>
+    );
+  }
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -58,16 +175,10 @@ export default function Destacar() {
         </View>
       )}
 
-      {asked ? (
-        <Notice tone="warn">
-          O pagamento por Pix e cartão ainda está sendo ligado. Durante os testes, destacar e subir ficam desativados. Avisamos
-          assim que estiver pronto!
-        </Notice>
-      ) : (
-        <Notice>Pagamento por Pix ou cartão, direto no app, sem taxa extra.</Notice>
-      )}
+      <Notice>Pagamento por Pix, direto no app, sem taxa extra.</Notice>
+      {!!error && <Notice tone="warn">{error}</Notice>}
 
-      <Button title={`Pagar ${formatPrice(price)}`} onPress={() => setAsked(true)} />
+      <Button title={`Pagar ${formatPrice(price)} com Pix`} onPress={pay} loading={loading} />
       <Button title="Voltar" variant="outline" onPress={() => router.back()} />
     </ScrollView>
   );
@@ -90,5 +201,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  big: { fontSize: 56, textAlign: 'center', marginTop: 24 },
+  qrBox: { alignSelf: 'center', padding: 12, borderRadius: 16, backgroundColor: '#FFFFFF' },
+  qr: { width: 220, height: 220 },
+  code: { color: colors.text, fontSize: 13, fontFamily: Platform.OS === 'web' ? 'monospace' : undefined },
   planDays: { fontSize: 17, fontWeight: '800', color: colors.text },
 });
