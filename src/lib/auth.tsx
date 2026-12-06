@@ -14,8 +14,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     supabase.auth.getSession().then(({ data }) => {
       setState({ session: data.session, loading: false });
     });
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
       setState({ session, loading: false });
+      // Garante que quem entrou tem perfil (anúncios e chat dependem dele).
+      // Fora do callback, como o Supabase recomenda, para não travar a sessão.
+      if (session && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
+        const meta = session.user.user_metadata ?? {};
+        setTimeout(() => {
+          supabase
+            .from('profiles')
+            .upsert(
+              { id: session.user.id, name: meta.full_name ?? meta.name ?? '' },
+              { onConflict: 'id', ignoreDuplicates: true },
+            )
+            .then(({ error }) => error && console.warn('Perfil:', error.message));
+        }, 0);
+      }
     });
     return () => data.subscription.unsubscribe();
   }, []);
