@@ -2,9 +2,12 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { CategoriesSheet } from '@/components/categories-sheet';
+import { HomeBanners } from '@/components/home-banners';
 import { ListingCard } from '@/components/listing-card';
 import { Chip, colors, Empty, Loading } from '@/components/ui';
 import { useUserId } from '@/lib/auth';
+import { GROUPS, groupIds, type GroupKey } from '@/lib/category-groups';
 import { parsePrice } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { LISTING_SUMMARY_FIELDS, type Category, type ListingSummary } from '@/lib/types';
@@ -31,6 +34,8 @@ export default function Inicio() {
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [group, setGroup] = useState<GroupKey | null>(null);
+  const [sheet, setSheet] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [city, setCity] = useState('');
   const [minPrice, setMinPrice] = useState('');
@@ -43,6 +48,7 @@ export default function Inicio() {
     setText(params.q ?? '');
     setQuery(params.q ?? '');
     setCategoryId(params.cat ? Number(params.cat) : null);
+    setGroup(null);
     setCity(params.cidade ?? '');
     setMinPrice(params.min ?? '');
     setMaxPrice(params.max ?? '');
@@ -82,6 +88,7 @@ export default function Inicio() {
     const term = query.replace(/[,()%*]/g, ' ').trim();
     if (term) q = q.or(`title.ilike.%${term}%,description.ilike.%${term}%`);
     if (categoryId) q = q.eq('category_id', categoryId);
+    else if (group) q = q.in('category_id', groupIds(group, categories));
     if (city.trim()) q = q.ilike('city', `%${city.trim()}%`);
     const min = parsePrice(minPrice);
     const max = parsePrice(maxPrice);
@@ -97,7 +104,7 @@ export default function Inicio() {
     if (error) setError(error.message);
     setItems((data as ListingSummary[]) ?? []);
     setLoading(false);
-  }, [query, categoryId, city, minPrice, maxPrice, sort]);
+  }, [query, categoryId, group, categories, city, minPrice, maxPrice, sort]);
 
   // Recarrega ao voltar para a aba (ex.: depois de publicar um anúncio)
   useFocusEffect(
@@ -105,6 +112,20 @@ export default function Inicio() {
       load();
     }, [load]),
   );
+
+  const selectedCat = categoryId !== null ? categories.find((c) => c.id === categoryId) : undefined;
+  const filtering = !!query.trim() || categoryId !== null || group !== null || !!city.trim() || !!minPrice || !!maxPrice;
+
+  function pickGroup(key: GroupKey | null) {
+    setCategoryId(null);
+    setGroup(key);
+  }
+
+  function pickCategory(id: number | null) {
+    setGroup(null);
+    setCategoryId(id);
+    setSheet(false);
+  }
 
   const header = (
     <View style={{ gap: 12, paddingBottom: 12 }}>
@@ -124,16 +145,33 @@ export default function Inicio() {
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cats}>
-        <Chip label="Todas" selected={categoryId === null} onPress={() => setCategoryId(null)} />
-        {categories.map((c) => (
-          <Chip
-            key={c.id}
-            label={`${c.icon} ${c.name}`}
-            selected={categoryId === c.id}
-            onPress={() => setCategoryId(categoryId === c.id ? null : c.id)}
-          />
+        <Chip label="Tudo" selected={categoryId === null && group === null} onPress={() => pickGroup(null)} />
+        {selectedCat && <Chip label={`${selectedCat.icon} ${selectedCat.name}  ✕`} selected onPress={() => pickCategory(null)} />}
+        {GROUPS.map((g) => (
+          <Chip key={g.key} label={g.label} selected={categoryId === null && group === g.key} onPress={() => pickGroup(group === g.key ? null : g.key)} />
         ))}
       </ScrollView>
+
+      {!filtering && (
+        <>
+          <HomeBanners />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shortcuts}>
+            <Pressable
+              onPress={() => setSheet(true)}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.shortcut, pressed && { opacity: 0.7 }]}>
+              <View style={styles.shapes}>
+                <View style={[styles.shape, { backgroundColor: colors.chip, borderRadius: 4 }]} />
+                <View style={[styles.shape, { backgroundColor: colors.primary, borderRadius: 9 }]} />
+                <View style={[styles.shape, { backgroundColor: colors.tag, borderRadius: 3, transform: [{ rotate: '45deg' }, { scale: 0.85 }] }]} />
+                <View style={[styles.shape, { backgroundColor: colors.chip, borderRadius: 4 }]} />
+              </View>
+              <Text style={styles.shortcutText}>Categorias</Text>
+            </Pressable>
+          </ScrollView>
+        </>
+      )}
+
 
       {showFilters && (
         <View style={styles.filters}>
@@ -178,6 +216,7 @@ export default function Inicio() {
   if (loading) return <Loading />;
 
   return (
+    <>
     <FlatList
       data={items}
       keyExtractor={(i) => i.id}
@@ -188,6 +227,14 @@ export default function Inicio() {
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingTop: 12, paddingBottom: 24 }}
     />
+    <CategoriesSheet
+      visible={sheet}
+      categories={categories}
+      selectedId={categoryId}
+      onPick={pickCategory}
+      onClose={() => setSheet(false)}
+    />
+    </>
   );
 }
 
@@ -214,6 +261,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cats: { gap: 8, paddingHorizontal: 16 },
+  shortcuts: { gap: 10, paddingHorizontal: 16 },
+  shortcut: {
+    width: 104,
+    height: 96,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  shapes: { width: 40, height: 40, flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  shape: { width: 18, height: 18 },
+  shortcutText: { color: colors.text, fontWeight: '700', fontSize: 14 },
   saveRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16 },
   saveBtn: {
     height: 36,

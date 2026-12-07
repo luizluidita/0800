@@ -10,7 +10,7 @@ export default function Ajuda() {
         },
         {
           title: 'Quanto tempo o anúncio fica no ar?',
-          text: '30 dias. Depois ele vai para "Expirados" em Conta › Meus anúncios, e você pode tocar em "Anunciar de novo" para mais 30 dias.',
+          text: '30 dias. Depois ele vai para "Expirados" em Conta › Meus anúncios, e você pode tocar em "Renovar grátis" para mais 30 dias. Renovar não custa nada.',
         },
         {
           title: 'Como edito, pauso ou apago um anúncio?',
@@ -18,7 +18,7 @@ export default function Ajuda() {
         },
         {
           title: 'Como recebo o pagamento?',
-          text: 'Comprador e vendedor combinam entre si, pelo chat: forma de pagamento, local e entrega. O 0800 não cobra nada sobre a venda.',
+          text: 'Comprador e vendedor combinam entre si, pelo chat: entrega em mãos e pagamento na hora, em Pix ou dinheiro. O 0800 não cobra nada sobre a venda. Veja o passo a passo em Conta › Como funciona a compra e venda.',
         },
         {
           title: 'Como funcionam as avaliações?',
