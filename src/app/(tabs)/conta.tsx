@@ -66,10 +66,10 @@ export default function Conta() {
       <View style={styles.promo}>
         <View style={styles.promoHole} />
         <View style={styles.promoPrice}>
-          <Text style={styles.promoPriceText}>R$ 4,90</Text>
+          <Text style={styles.promoPriceText}>R$ 3,92</Text>
         </View>
         <Text style={styles.promoTitle}>Destaque seu anúncio</Text>
-        <Text style={styles.promoText}>Apareça no início e no topo das buscas. A partir de R$ 4,90 por 7 dias.</Text>
+        <Text style={styles.promoText}>Apareça no início e no topo das buscas. A partir de R$ 3,92 por 7 dias pagando com Pix (20% de desconto).</Text>
         <Pressable onPress={go('/conta/destaques')} style={styles.promoBtn}>
           <Text style={styles.promoBtnText}>Escolher anúncio</Text>
         </Pressable>
