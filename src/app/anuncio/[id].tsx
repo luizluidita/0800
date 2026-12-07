@@ -48,7 +48,7 @@ const REASONS = ['Golpe ou fraude', 'Produto proibido', 'Conteúdo ofensivo', 'A
 const MAX_WIDTH = 640;
 
 export default function Anuncio() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, novo } = useLocalSearchParams<{ id: string; novo?: string }>();
   const userId = useUserId();
   const insets = useSafeAreaInsets();
   const width = Math.min(useWindowDimensions().width, MAX_WIDTH);
@@ -60,7 +60,10 @@ export default function Anuncio() {
   const [recent, setRecent] = useState<ListingSummary[]>([]);
   const [favorite, setFavorite] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  // Acabou de publicar: avisa que deu certo
+  const [message, setMessage] = useState(
+    novo ? '🎉 Anúncio publicado! Ele já aparece na busca. Compartilhe o link para vender mais rápido.' : '',
+  );
   const [reporting, setReporting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [photoIndex, setPhotoIndex] = useState(0);
@@ -174,6 +177,16 @@ export default function Anuncio() {
     ? new Date(listing.seller.created_at).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
     : '';
   const longDesc = (listing.description || '').length > 280;
+  const expired = new Date(listing.expires_at).getTime() <= Date.now();
+  // Comprador abriu um anúncio que não está mais à venda (ex.: pelos Favoritos ou por um link antigo)
+  const unavailable =
+    listing.status === 'sold'
+      ? 'Este anúncio já foi vendido.'
+      : listing.status === 'paused'
+        ? 'O anunciante pausou este anúncio por enquanto.'
+        : expired
+          ? 'Este anúncio expirou e não está mais na busca.'
+          : '';
 
   function needLogin() {
     if (typeof localStorage !== 'undefined') localStorage.setItem('voltar', `/anuncio/${id}`);
@@ -231,13 +244,32 @@ export default function Anuncio() {
   }
 
   async function setStatus(status: ListingStatus) {
-    await supabase.from('listings').update({ status }).eq('id', id);
+    setMessage('');
+    // Reativar um anúncio já vencido volta com mais 30 dias grátis
+    const { error } =
+      status === 'active' && expired
+        ? await supabase.rpc('relist_listing', { p_listing_id: id })
+        : await supabase.from('listings').update({ status }).eq('id', id);
+    setMessage(
+      error
+        ? `Não deu certo: ${error.message}`
+        : status === 'sold'
+          ? 'Parabéns pela venda! 🎉 O anúncio saiu da busca. No chat com o comprador vocês podem se avaliar.'
+          : status === 'paused'
+            ? 'Anúncio pausado. Ele não aparece na busca até você reativar.'
+            : 'Anúncio reativado. Ele já aparece na busca de novo.',
+    );
     load();
   }
 
   async function remove() {
+    const { error } = await supabase.from('listings').delete().eq('id', id);
+    if (error) {
+      setConfirmDelete(false);
+      setMessage(`Não deu para apagar: ${error.message}`);
+      return;
+    }
     if (listing.photos.length) await supabase.storage.from(PHOTO_BUCKET).remove(listing.photos);
-    await supabase.from('listings').delete().eq('id', id);
     back();
   }
 
@@ -302,8 +334,18 @@ export default function Anuncio() {
             <PriceTag size={24}>{formatPrice(listing.price)}</PriceTag>
             <Text style={styles.title}>{listing.title}</Text>
             <Text style={styles.meta}>📍 {[listing.neighborhood, listing.city].filter(Boolean).join(', ')}</Text>
-            {listing.status !== 'active' && (
-              <Text style={styles.status}>{listing.status === 'sold' ? 'Vendido' : 'Pausado'}</Text>
+            {!!unavailable && (
+              <View style={styles.unavailable}>
+                <Text style={styles.unavailableText}>
+                  {isOwner
+                    ? listing.status === 'sold'
+                      ? 'Vendido'
+                      : listing.status === 'paused'
+                        ? 'Pausado: não aparece na busca'
+                        : 'Expirado: não aparece na busca'
+                    : unavailable}
+                </Text>
+              </View>
             )}
 
             <Pressable style={styles.sellerRow} onPress={openProfile} accessibilityRole="button">
@@ -336,14 +378,25 @@ export default function Anuncio() {
                     : 'Seu anúncio expirou. Anuncie de novo em Conta › Meus anúncios.'}
                 </Text>
                 <Button title="🔗 Compartilhar anúncio" onPress={share} />
+                {listing.status === 'active' && !expired && (
+                  <Button
+                    title="⭐ Destacar ou subir"
+                    variant="outline"
+                    onPress={() => router.push(`/conta/destacar/${id}?modo=destacar` as never)}
+                  />
+                )}
                 <Button title="✏️ Editar anúncio" variant="outline" onPress={() => router.push(`/conta/editar/${id}` as never)} />
                 {listing.status !== 'sold' && (
                   <Button title="Marcar como vendido" variant="outline" onPress={() => setStatus('sold')} />
                 )}
-                {listing.status === 'active' ? (
+                {listing.status === 'active' && !expired ? (
                   <Button title="Pausar anúncio" variant="outline" onPress={() => setStatus('paused')} />
                 ) : (
-                  <Button title="Reativar anúncio" variant="outline" onPress={() => setStatus('active')} />
+                  <Button
+                    title={expired ? 'Renovar grátis por 30 dias' : 'Reativar anúncio'}
+                    variant="outline"
+                    onPress={() => setStatus('active')}
+                  />
                 )}
                 <Button
                   title={confirmDelete ? 'Toque de novo para apagar de vez' : 'Apagar anúncio'}
@@ -491,9 +544,18 @@ export default function Anuncio() {
         <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
           <View style={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' }}>
             <Button
-              title={userId ? '💬 Conversar com o vendedor' : '💬 Entrar para conversar'}
+              title={
+                unavailable
+                  ? listing.status === 'sold'
+                    ? 'Anúncio vendido'
+                    : 'Anúncio indisponível'
+                  : userId
+                    ? '💬 Conversar com o vendedor'
+                    : '💬 Entrar para conversar'
+              }
               onPress={openChat}
               loading={busy}
+              disabled={!!unavailable}
             />
           </View>
         </View>
@@ -595,7 +657,8 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 16, paddingTop: 16, gap: 10 },
   title: { fontSize: 22, fontWeight: '800', color: colors.text, lineHeight: 28 },
   meta: { fontSize: 13, color: colors.muted, lineHeight: 18 },
-  status: { color: colors.accent, fontWeight: '700' },
+  unavailable: { backgroundColor: colors.warnSoft, padding: 12, borderRadius: 12 },
+  unavailableText: { color: colors.warn, fontWeight: '800', fontSize: 15 },
   message: { color: colors.text, backgroundColor: colors.primarySoft, padding: 12, borderRadius: 12, overflow: 'hidden' },
   sellerRow: {
     flexDirection: 'row',

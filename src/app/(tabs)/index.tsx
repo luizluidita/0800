@@ -78,31 +78,41 @@ export default function Inicio() {
 
   const load = useCallback(async () => {
     setError('');
-    let q = supabase
-      .from('listings')
-      .select(LISTING_SUMMARY_FIELDS)
-      .eq('status', 'active')
-      .gt('expires_at', new Date().toISOString());
-
-    // Busca simples por palavra no título ou descrição
+    const now = new Date().toISOString();
     const term = query.replace(/[,()%*]/g, ' ').trim();
-    if (term) q = q.or(`title.ilike.%${term}%,description.ilike.%${term}%`);
-    if (categoryId) q = q.eq('category_id', categoryId);
-    else if (group) q = q.in('category_id', groupIds(group, categories));
-    if (city.trim()) q = q.ilike('city', `%${city.trim()}%`);
     const min = parsePrice(minPrice);
     const max = parsePrice(maxPrice);
-    if (min !== null) q = q.gte('price', min);
-    if (max !== null) q = q.lte('price', max);
 
-    q =
+    // Mesmos filtros para a lista normal e para os destaques
+    const base = () => {
+      let q = supabase.from('listings').select(LISTING_SUMMARY_FIELDS).eq('status', 'active').gt('expires_at', now);
+      // Busca simples por palavra no título ou descrição
+      if (term) q = q.or(`title.ilike.%${term}%,description.ilike.%${term}%`);
+      if (categoryId) q = q.eq('category_id', categoryId);
+      else if (group) q = q.in('category_id', groupIds(group, categories));
+      if (city.trim()) q = q.ilike('city', `%${city.trim()}%`);
+      if (min !== null) q = q.gte('price', min);
+      if (max !== null) q = q.lte('price', max);
+      return q;
+    };
+
+    const normal =
       sort === 'recent'
-        ? q.order('bumped_at', { ascending: false })
-        : q.order('price', { ascending: sort === 'cheap' });
+        ? base().order('bumped_at', { ascending: false })
+        : base().order('price', { ascending: sort === 'cheap' });
 
-    const { data, error } = await q.limit(60);
-    if (error) setError(error.message);
-    setItems((data as ListingSummary[]) ?? []);
+    // Destaque pago fica sempre no topo (no início e nas buscas), enquanto estiver valendo
+    const [res, feat] = await Promise.all([
+      normal.limit(60),
+      sort === 'recent'
+        ? base().gt('featured_until', now).order('bumped_at', { ascending: false }).limit(10)
+        : Promise.resolve({ data: [] as ListingSummary[], error: null }),
+    ]);
+    if (res.error) setError(res.error.message);
+    const top = (feat.data as ListingSummary[] | null) ?? [];
+    const topIds = new Set(top.map((l) => l.id));
+    const rest = ((res.data as ListingSummary[] | null) ?? []).filter((l) => !topIds.has(l.id));
+    setItems([...top, ...rest]);
     setLoading(false);
   }, [query, categoryId, group, categories, city, minPrice, maxPrice, sort]);
 
@@ -115,6 +125,16 @@ export default function Inicio() {
 
   const selectedCat = categoryId !== null ? categories.find((c) => c.id === categoryId) : undefined;
   const filtering = !!query.trim() || categoryId !== null || group !== null || !!city.trim() || !!minPrice || !!maxPrice;
+
+  function clearFilters() {
+    setText('');
+    setQuery('');
+    setCategoryId(null);
+    setGroup(null);
+    setCity('');
+    setMinPrice('');
+    setMaxPrice('');
+  }
 
   function pickGroup(key: GroupKey | null) {
     setCategoryId(null);
@@ -139,6 +159,18 @@ export default function Inicio() {
           onSubmitEditing={() => setQuery(text)}
           returnKeyType="search"
         />
+        {!!text && (
+          <Pressable
+            style={styles.clearBtn}
+            accessibilityLabel="Limpar busca"
+            hitSlop={8}
+            onPress={() => {
+              setText('');
+              setQuery('');
+            }}>
+            <Text style={{ color: colors.muted, fontSize: 16, fontWeight: '800' }}>✕</Text>
+          </Pressable>
+        )}
         <Pressable style={styles.filterBtn} onPress={() => setShowFilters((v) => !v)}>
           <Text style={{ fontSize: 18 }}>⚙️</Text>
         </Pressable>
@@ -222,7 +254,21 @@ export default function Inicio() {
       keyExtractor={(i) => i.id}
       renderItem={({ item }) => <ListingCard item={item} />}
       ListHeaderComponent={header}
-      ListEmptyComponent={<Empty>Nenhum anúncio encontrado. Que tal publicar o primeiro?</Empty>}
+      ListEmptyComponent={
+        filtering ? (
+          <View style={{ gap: 12, alignItems: 'center' }}>
+            <Empty>
+              {query.trim() ? `Nada encontrado para "${query.trim()}".` : 'Nenhum anúncio com esses filtros.'} Tente outra
+              palavra ou tire algum filtro.
+            </Empty>
+            <Pressable onPress={clearFilters} style={styles.saveBtn}>
+              <Text style={styles.saveText}>Limpar busca e filtros</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Empty>Nenhum anúncio por aqui ainda. Que tal publicar o primeiro?</Empty>
+        )
+      }
       refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingTop: 12, paddingBottom: 24 }}
@@ -246,11 +292,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 24,
-    paddingHorizontal: 16,
+    paddingLeft: 16,
+    paddingRight: 36,
     paddingVertical: 10,
     fontSize: 16,
     color: colors.text,
   },
+  clearBtn: { position: 'absolute', right: 68, top: 0, bottom: 0, justifyContent: 'center', paddingHorizontal: 6 },
   filterBtn: {
     width: 44,
     borderRadius: 22,

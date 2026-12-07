@@ -41,6 +41,7 @@ export function ListingForm({ editId }: { editId?: string }) {
   const [neighborhood, setNeighborhood] = useState('');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [saved, setSaved] = useState(false);
   const [categoriesError, setCategoriesError] = useState('');
 
   useEffect(() => {
@@ -153,7 +154,9 @@ export function ListingForm({ editId }: { editId?: string }) {
         const { error } = await supabase.from('listings').update(fields).eq('id', editId);
         if (error) throw error;
         if (removed.length) await supabase.storage.from(PHOTO_BUCKET).remove(removed);
-        router.back();
+        // Mostra que salvou antes de voltar
+        setSaved(true);
+        setTimeout(() => (router.canGoBack() ? router.back() : router.replace(`/anuncio/${editId}` as never)), 900);
         return;
       }
 
@@ -170,7 +173,7 @@ export function ListingForm({ editId }: { editId?: string }) {
       setPrice('');
       setNeighborhood('');
       setCategoryId(null);
-      router.push(`/anuncio/${data.id}`);
+      router.push(`/anuncio/${data.id}?novo=1` as never);
     } catch (e) {
       setMessage(`Não deu para salvar: ${(e as Error).message}`);
     } finally {
@@ -238,6 +241,7 @@ export function ListingForm({ editId }: { editId?: string }) {
       <Field label="Bairro (opcional)" value={neighborhood} onChangeText={setNeighborhood} />
 
       {!!message && <Text style={{ color: colors.danger }}>{message}</Text>}
+      {saved && <Text style={{ color: colors.ok, fontWeight: '700' }}>✅ Alterações salvas!</Text>}
       <Button title={editId ? 'Salvar alterações' : 'Publicar anúncio'} onPress={save} loading={saving} />
       {!editId && (
         <Text style={styles.hint}>Publicar é grátis. O anúncio fica no ar por 30 dias.</Text>
