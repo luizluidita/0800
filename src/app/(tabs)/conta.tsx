@@ -18,6 +18,7 @@ export default function Conta() {
   const [name, setName] = useState('');
   const [summary, setSummary] = useState<ProfileSummary | null>(null);
   const [counts, setCounts] = useState<Counts | null>(null);
+  const [confirmExit, setConfirmExit] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -108,7 +109,11 @@ export default function Conta() {
         <MenuRow label="Fale conosco" onPress={go('/conta/fale-conosco')} />
         <MenuRow label="Privacidade" onPress={go('/conta/privacidade')} />
         <MenuRow label="Termos de uso" onPress={go('/conta/termos')} />
-        <MenuRow label="Sair" danger onPress={() => supabase.auth.signOut()} />
+        <MenuRow
+          label={confirmExit ? 'Toque de novo para sair da conta' : 'Sair'}
+          danger
+          onPress={() => (confirmExit ? supabase.auth.signOut() : setConfirmExit(true))}
+        />
       </MenuCard>
 
       <Text style={[styles.muted, { textAlign: 'center', marginTop: 8 }]}>0800 · versão de testes</Text>

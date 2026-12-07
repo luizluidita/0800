@@ -1,4 +1,5 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Image } from 'expo-image';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   AppState,
@@ -14,9 +15,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ReviewBox } from '@/components/review-box';
-import { colors } from '@/components/ui';
+import { colors, PriceTag } from '@/components/ui';
 import { useUserId } from '@/lib/auth';
-import { supabase } from '@/lib/supabase';
+import { formatPrice } from '@/lib/format';
+import { photoUrl, supabase } from '@/lib/supabase';
+import { isExpired, type ListingStatus } from '@/lib/types';
 import { refreshUnread } from '@/lib/unread';
 
 type Message = {
@@ -38,6 +41,23 @@ function markRead(conversationId: string) {
   supabase.rpc('mark_conversation_read', { p_conversation_id: conversationId }).then(() => refreshUnread());
 }
 
+type ChatListing = { id: string; title: string; price: number; photos: string[]; status: ListingStatus; expires_at: string };
+
+// "Hoje", "Ontem" ou a data, para separar as mensagens por dia
+function dayLabel(iso: string): string {
+  const d = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return 'Hoje';
+  if (d.toDateString() === yesterday.toDateString()) return 'Ontem';
+  return d.toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric',
+  });
+}
+
 // ✓ enviado · ✓✓ azul visto · relógio enviando · ! não enviada (estilo WhatsApp)
 function Ticks({ msg }: { msg: Message }) {
   if (msg.status === 'sending') return <Text style={[styles.tick, styles.tickSent]}>🕓</Text>;
@@ -51,20 +71,34 @@ export default function Chat() {
   const userId = useUserId();
   const [messages, setMessages] = useState<Message[]>([]);
   const [title, setTitle] = useState('Conversa');
+  const [listing, setListing] = useState<ChatListing | null>(null);
   const [text, setText] = useState('');
   const listRef = useRef<FlatList<Message>>(null);
   const userIdRef = useRef(userId);
   userIdRef.current = userId;
 
   useEffect(() => {
+    // Nome da outra pessoa no topo e o anúncio logo abaixo (toque para abrir)
     supabase
       .from('conversations')
-      .select('listing:listings(title)')
+      .select(
+        'buyer_id,listing:listings(id,title,price,photos,status,expires_at),' +
+          'buyer:profiles!conversations_buyer_id_fkey(name),seller:profiles!conversations_seller_id_fkey(name)',
+      )
       .eq('id', id)
-      .single()
+      .maybeSingle()
       .then(({ data }) => {
-        const listing = data?.listing as unknown as { title: string } | null;
-        if (listing) setTitle(listing.title);
+        const c = data as unknown as {
+          buyer_id: string;
+          listing: ChatListing | null;
+          buyer: { name: string } | null;
+          seller: { name: string } | null;
+        } | null;
+        if (!c) return;
+        const iAmBuyer = c.buyer_id === userIdRef.current;
+        const other = iAmBuyer ? c.seller?.name : c.buyer?.name;
+        setTitle(other || c.listing?.title || 'Conversa');
+        setListing(c.listing);
       });
 
     const load = async () => {
@@ -141,9 +175,44 @@ export default function Chat() {
     deliver(msg.id, msg.body);
   }
 
+  const listingNote = !listing
+    ? ''
+    : listing.status === 'sold'
+      ? 'Vendido'
+      : listing.status === 'paused'
+        ? 'Pausado'
+        : isExpired(listing)
+          ? 'Expirado'
+          : '';
+
   return (
     <SafeAreaView edges={['bottom']} style={{ flex: 1 }}>
       <Stack.Screen options={{ title }} />
+      {listing && (
+        <Pressable
+          style={({ pressed }) => [styles.listing, pressed && { opacity: 0.7 }]}
+          onPress={() => router.push(`/anuncio/${listing.id}`)}
+          accessibilityRole="button"
+          accessibilityLabel={`Abrir anúncio ${listing.title}`}>
+          {photoUrl(listing.photos[0]) ? (
+            <Image source={{ uri: photoUrl(listing.photos[0]) }} style={styles.listingPhoto} contentFit="cover" />
+          ) : (
+            <View style={[styles.listingPhoto, { alignItems: 'center', justifyContent: 'center' }]}>
+              <Text>📷</Text>
+            </View>
+          )}
+          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+            <Text style={styles.listingTitle} numberOfLines={1}>
+              {listing.title}
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <PriceTag size={13}>{formatPrice(listing.price)}</PriceTag>
+              {!!listingNote && <Text style={styles.listingNote}>{listingNote}</Text>}
+            </View>
+          </View>
+          <Text style={{ color: colors.muted, fontSize: 18 }}>›</Text>
+        </Pressable>
+      )}
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -154,9 +223,16 @@ export default function Chat() {
           keyExtractor={(m) => String(m.id)}
           contentContainerStyle={{ padding: 12, gap: 6 }}
           onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
-          renderItem={({ item }) => {
+          ListEmptyComponent={
+            <Text style={styles.empty}>Mande a primeira mensagem. Ex.: "Olá! Ainda está disponível?"</Text>
+          }
+          renderItem={({ item, index }) => {
             const mine = item.sender_id === userId;
+            const prev = messages[index - 1];
+            const newDay = !prev || new Date(prev.created_at).toDateString() !== new Date(item.created_at).toDateString();
             return (
+              <View style={{ gap: 6 }}>
+              {newDay && <Text style={styles.day}>{dayLabel(item.created_at)}</Text>}
               <Pressable
                 disabled={item.status !== 'failed'}
                 onPress={() => retry(item)}
@@ -172,6 +248,7 @@ export default function Chat() {
                   {mine && <Ticks msg={item} />}
                 </View>
               </Pressable>
+              </View>
             );
           }}
         />
@@ -184,8 +261,16 @@ export default function Chat() {
             placeholder="Escreva uma mensagem"
             placeholderTextColor={colors.muted}
             multiline
+            onKeyPress={(e) => {
+              // No computador: Enter envia, Shift+Enter pula linha (como no WhatsApp Web)
+              const ev = e.nativeEvent as { key: string; shiftKey?: boolean };
+              if (Platform.OS === 'web' && ev.key === 'Enter' && !ev.shiftKey) {
+                (e as unknown as { preventDefault: () => void }).preventDefault();
+                send();
+              }
+            }}
           />
-          <Pressable style={styles.send} onPress={send}>
+          <Pressable style={[styles.send, !text.trim() && { opacity: 0.5 }]} onPress={send} disabled={!text.trim()}>
             <Text style={{ color: '#fff', fontWeight: '700' }}>Enviar</Text>
           </Pressable>
         </View>
@@ -195,6 +280,32 @@ export default function Chat() {
 }
 
 const styles = StyleSheet.create({
+  listing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: colors.card,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  listingPhoto: { width: 44, height: 44, borderRadius: 8, backgroundColor: colors.border },
+  listingTitle: { fontSize: 14, fontWeight: '700', color: colors.text },
+  listingNote: { fontSize: 12, fontWeight: '800', color: colors.accent },
+  day: {
+    alignSelf: 'center',
+    marginVertical: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 8,
+    overflow: 'hidden',
+    backgroundColor: colors.chip,
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  empty: { textAlign: 'center', color: colors.muted, fontSize: 14, marginTop: 24, paddingHorizontal: 24 },
   bubble: { maxWidth: '80%', padding: 10, borderRadius: 12 },
   mine: { alignSelf: 'flex-end', backgroundColor: colors.primary },
   theirs: { alignSelf: 'flex-start', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },

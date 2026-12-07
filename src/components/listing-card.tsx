@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { formatPrice, timeAgo } from '@/lib/format';
 import { photoUrl } from '@/lib/supabase';
-import { isFeatured, type ListingSummary } from '@/lib/types';
+import { isExpired, isFeatured, type ListingSummary } from '@/lib/types';
 
 import { colors, PriceTag } from './ui';
 
@@ -12,6 +12,8 @@ const STATUS_LABEL = { active: '', paused: 'Pausado', sold: 'Vendido' } as const
 
 export function ListingCard({ item }: { item: ListingSummary }) {
   const cover = photoUrl(item.photos[0]);
+  // Ex.: nos Favoritos, um anúncio que já foi vendido, pausado ou venceu
+  const badge = item.status !== 'active' ? STATUS_LABEL[item.status] : isExpired(item) ? 'Expirado' : '';
   return (
     <Pressable
       onPress={() => router.push(`/anuncio/${item.id}`)}
@@ -24,7 +26,7 @@ export function ListingCard({ item }: { item: ListingSummary }) {
         </View>
       )}
       <View style={styles.info}>
-        {item.status === 'active' && isFeatured(item) && <Text style={styles.featured}>Destaque</Text>}
+        {!badge && isFeatured(item) && <Text style={styles.featured}>Destaque</Text>}
         <Text numberOfLines={2} style={styles.title}>
           {item.title}
         </Text>
@@ -32,7 +34,7 @@ export function ListingCard({ item }: { item: ListingSummary }) {
         <Text style={styles.meta} numberOfLines={1}>
           {[item.neighborhood, item.city].filter(Boolean).join(', ')} · {timeAgo(item.created_at)}
         </Text>
-        {item.status !== 'active' && <Text style={styles.badge}>{STATUS_LABEL[item.status]}</Text>}
+        {!!badge && <Text style={styles.badge}>{badge}</Text>}
       </View>
     </Pressable>
   );

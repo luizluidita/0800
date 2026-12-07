@@ -21,20 +21,39 @@ type Row = {
 export default function Conversas() {
   const userId = useUserId();
   const [rows, setRows] = useState<Row[] | null>(null);
+  const [last, setLast] = useState<Record<string, { body: string; mine: boolean }>>({});
 
   const { byConversation, total } = useUnread();
   const focused = useRef(false);
 
-  const load = useCallback(() => {
-    supabase
-        .from('conversations')
-        .select(
-          'id,last_message_at,buyer_id,listing:listings(title,photos),' +
-            'buyer:profiles!conversations_buyer_id_fkey(name),seller:profiles!conversations_seller_id_fkey(name)',
-        )
-        .order('last_message_at', { ascending: false })
-      .then(({ data }) => setRows((data as unknown as Row[]) ?? []));
-  }, []);
+  const load = useCallback(async () => {
+    const { data } = await supabase
+      .from('conversations')
+      .select(
+        'id,last_message_at,buyer_id,listing:listings(title,photos),' +
+          'buyer:profiles!conversations_buyer_id_fkey(name),seller:profiles!conversations_seller_id_fkey(name)',
+      )
+      .order('last_message_at', { ascending: false });
+    const list = (data as unknown as Row[]) ?? [];
+    setRows(list);
+    if (!list.length) return;
+
+    // Última mensagem de cada conversa, para mostrar um trecho na lista (como no WhatsApp)
+    const { data: msgs } = await supabase
+      .from('messages')
+      .select('conversation_id,body,sender_id')
+      .in(
+        'conversation_id',
+        list.slice(0, 100).map((r) => r.id),
+      )
+      .order('created_at', { ascending: false })
+      .limit(1000);
+    const map: Record<string, { body: string; mine: boolean }> = {};
+    for (const m of msgs ?? []) {
+      if (!map[m.conversation_id]) map[m.conversation_id] = { body: m.body, mine: m.sender_id === userId };
+    }
+    setLast(map);
+  }, [userId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -68,10 +87,16 @@ export default function Conversas() {
             {cover ? <Image source={{ uri: cover }} style={styles.thumb} /> : <View style={styles.thumb} />}
             <View style={{ flex: 1 }}>
               <Text style={[styles.name, unread > 0 && styles.bold]}>{other}</Text>
-              <Text style={[styles.sub, unread > 0 && styles.subUnread]} numberOfLines={1}>
+              <Text style={styles.sub} numberOfLines={1}>
                 {iAmBuyer ? 'Comprando: ' : 'Vendendo: '}
                 {item.listing?.title ?? 'anúncio indisponível'}
               </Text>
+              {!!last[item.id] && (
+                <Text style={[styles.preview, unread > 0 && styles.subUnread]} numberOfLines={1}>
+                  {last[item.id].mine ? 'Você: ' : ''}
+                  {last[item.id].body}
+                </Text>
+              )}
             </View>
             <View style={styles.right}>
               <Text style={[styles.sub, unread > 0 && styles.timeUnread]}>{timeAgo(item.last_message_at)}</Text>
@@ -101,6 +126,7 @@ const styles = StyleSheet.create({
   thumb: { width: 48, height: 48, borderRadius: 8, backgroundColor: colors.border },
   name: { fontSize: 16, fontWeight: '600', color: colors.text },
   sub: { fontSize: 13, color: colors.muted },
+  preview: { fontSize: 14, color: colors.muted, marginTop: 2 },
   bold: { fontWeight: '800' },
   subUnread: { color: colors.text, fontWeight: '600' },
   timeUnread: { color: colors.primaryText, fontWeight: '700' },
