@@ -105,6 +105,7 @@ export default function Conta() {
         <MenuRow label="Como funciona a compra e venda" onPress={go('/conta/como-funciona')} />
         <MenuRow label="Dicas de segurança" onPress={go('/conta/seguranca')} />
         <MenuRow label="Ajuda" onPress={go('/conta/ajuda')} />
+        <MenuRow label="Fale conosco" onPress={go('/conta/fale-conosco')} />
         <MenuRow label="Privacidade" onPress={go('/conta/privacidade')} />
         <MenuRow label="Termos de uso" onPress={go('/conta/termos')} />
         <MenuRow label="Sair" danger onPress={() => supabase.auth.signOut()} />

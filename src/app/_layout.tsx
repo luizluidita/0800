@@ -53,6 +53,7 @@ function RootNavigator() {
         <Stack.Screen name="conta/notificacoes" options={{ title: 'Notificações' }} />
         <Stack.Screen name="conta/seguranca" options={{ title: 'Dicas de segurança' }} />
         <Stack.Screen name="conta/ajuda" options={{ title: 'Ajuda' }} />
+        <Stack.Screen name="conta/fale-conosco" options={{ title: 'Fale conosco' }} />
         <Stack.Screen name="conta/como-funciona" options={{ title: 'Como funciona' }} />
         <Stack.Screen name="conta/privacidade" options={{ title: 'Privacidade' }} />
         <Stack.Screen name="conta/termos" options={{ title: 'Termos de uso' }} />

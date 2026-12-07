@@ -37,7 +37,7 @@ export default function Ajuda() {
         },
         {
           title: 'Ainda precisa de ajuda?',
-          text: 'Estamos em fase de testes. Fale com quem te convidou para o 0800 e conte o que aconteceu, de preferência com um print da tela.',
+          text: 'Toque em Conta › Fale conosco, escolha o assunto (reclamação, sugestão, problema com pagamento...) e escreva. A resposta aparece na mesma tela.',
         },
       ]}
     />
