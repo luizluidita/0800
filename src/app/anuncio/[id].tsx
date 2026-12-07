@@ -66,19 +66,35 @@ export default function Anuncio() {
   const [photoIndex, setPhotoIndex] = useState(0);
   const [scrolled, setScrolled] = useState(false);
   const [fullDesc, setFullDesc] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   const load = useCallback(async () => {
-    const { data } = await supabase
+    // Busca o anúncio sozinho e depois o anunciante e a categoria, em consultas separadas:
+    // juntar tudo numa consulta só falhava no banco (mais de uma ligação entre anúncios e perfis).
+    const { data, error } = await supabase
       .from('listings')
       .select(
-        'id,user_id,category_id,title,description,price,condition,city,neighborhood,photos,status,created_at,expires_at,' +
-          'seller:profiles(name,city,created_at),category:categories(name,icon)',
+        'id,user_id,category_id,title,description,price,condition,city,neighborhood,photos,status,created_at,expires_at',
       )
       .eq('id', id)
       .maybeSingle();
-    const listing = data as unknown as Listing | null;
+    if (error) {
+      console.warn('Anúncio:', error.message);
+      setItem(undefined);
+      setLoadError(true);
+      return;
+    }
+    setLoadError(false);
+    if (!data) {
+      setItem(null);
+      return;
+    }
+    const [seller, category] = await Promise.all([
+      supabase.from('profiles').select('name,city,created_at').eq('id', data.user_id).maybeSingle(),
+      supabase.from('categories').select('name,icon').eq('id', data.category_id).maybeSingle(),
+    ]);
+    const listing = { ...data, seller: seller.data, category: category.data } as Listing;
     setItem(listing);
-    if (!listing) return;
 
     getProfileSummary(listing.user_id).then(setSummary);
 
@@ -130,6 +146,16 @@ export default function Anuncio() {
     if (id) supabase.rpc('count_view', { p_listing_id: id }).then(() => {});
   }, [id]);
 
+  if (loadError)
+    return (
+      <View style={{ flex: 1, paddingTop: insets.top + 40 }}>
+        <Empty>Não deu para abrir o anúncio agora. Confira a internet e tente de novo.</Empty>
+        <View style={{ padding: 16, gap: 10 }}>
+          <Button title="Tentar de novo" onPress={load} />
+          <Button title="Voltar" variant="outline" onPress={() => (router.canGoBack() ? router.back() : goHome())} />
+        </View>
+      </View>
+    );
   if (item === undefined) return <Loading />;
   if (item === null)
     return (
