@@ -1,12 +1,13 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, Empty, Loading } from '@/components/ui';
 import { useUserId } from '@/lib/auth';
 import { timeAgo } from '@/lib/format';
 import { photoUrl, supabase } from '@/lib/supabase';
+import { refreshUnread, useUnread } from '@/lib/unread';
 
 type Row = {
   id: string;
@@ -21,18 +22,35 @@ export default function Conversas() {
   const userId = useUserId();
   const [rows, setRows] = useState<Row[] | null>(null);
 
-  useFocusEffect(
-    useCallback(() => {
-      supabase
+  const { byConversation, total } = useUnread();
+  const focused = useRef(false);
+
+  const load = useCallback(() => {
+    supabase
         .from('conversations')
         .select(
           'id,last_message_at,buyer_id,listing:listings(title,photos),' +
             'buyer:profiles!conversations_buyer_id_fkey(name),seller:profiles!conversations_seller_id_fkey(name)',
         )
         .order('last_message_at', { ascending: false })
-        .then(({ data }) => setRows((data as unknown as Row[]) ?? []));
-    }, []),
+      .then(({ data }) => setRows((data as unknown as Row[]) ?? []));
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      focused.current = true;
+      load();
+      refreshUnread();
+      return () => {
+        focused.current = false;
+      };
+    }, [load]),
   );
+
+  // Chegou mensagem com a lista aberta: reordena (conversa mais recente em cima)
+  useEffect(() => {
+    if (focused.current) load();
+  }, [total, load]);
 
   if (!rows) return <Loading />;
   return (
@@ -44,17 +62,25 @@ export default function Conversas() {
         const iAmBuyer = item.buyer_id === userId;
         const other = (iAmBuyer ? item.seller?.name : item.buyer?.name) || 'Usuário';
         const cover = photoUrl(item.listing?.photos[0]);
+        const unread = byConversation[item.id] ?? 0;
         return (
           <Pressable style={styles.row} onPress={() => router.push(`/chat/${item.id}`)}>
             {cover ? <Image source={{ uri: cover }} style={styles.thumb} /> : <View style={styles.thumb} />}
             <View style={{ flex: 1 }}>
-              <Text style={styles.name}>{other}</Text>
-              <Text style={styles.sub} numberOfLines={1}>
+              <Text style={[styles.name, unread > 0 && styles.bold]}>{other}</Text>
+              <Text style={[styles.sub, unread > 0 && styles.subUnread]} numberOfLines={1}>
                 {iAmBuyer ? 'Comprando: ' : 'Vendendo: '}
                 {item.listing?.title ?? 'anúncio indisponível'}
               </Text>
             </View>
-            <Text style={styles.sub}>{timeAgo(item.last_message_at)}</Text>
+            <View style={styles.right}>
+              <Text style={[styles.sub, unread > 0 && styles.timeUnread]}>{timeAgo(item.last_message_at)}</Text>
+              {unread > 0 && (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{unread > 99 ? '99+' : unread}</Text>
+                </View>
+              )}
+            </View>
           </Pressable>
         );
       }}
@@ -75,4 +101,18 @@ const styles = StyleSheet.create({
   thumb: { width: 48, height: 48, borderRadius: 8, backgroundColor: colors.border },
   name: { fontSize: 16, fontWeight: '600', color: colors.text },
   sub: { fontSize: 13, color: colors.muted },
+  bold: { fontWeight: '800' },
+  subUnread: { color: colors.text, fontWeight: '600' },
+  timeUnread: { color: colors.primaryText, fontWeight: '700' },
+  right: { alignItems: 'flex-end', gap: 6 },
+  badge: {
+    minWidth: 22,
+    height: 22,
+    paddingHorizontal: 6,
+    borderRadius: 11,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { color: '#fff', fontSize: 12, fontWeight: '800' },
 });

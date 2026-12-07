@@ -17,6 +17,7 @@ import { ReviewBox } from '@/components/review-box';
 import { colors } from '@/components/ui';
 import { useUserId } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
+import { refreshUnread } from '@/lib/unread';
 
 type Message = {
   id: number;
@@ -34,7 +35,7 @@ const FIELDS_OLD: string = 'id,sender_id,body,created_at'; // se o banco ainda n
 // Marca como vistas as mensagens da outra pessoa, só se a tela estiver aberta na frente
 function markRead(conversationId: string) {
   if (AppState.currentState !== 'active') return;
-  supabase.rpc('mark_conversation_read', { p_conversation_id: conversationId }).then(() => {});
+  supabase.rpc('mark_conversation_read', { p_conversation_id: conversationId }).then(() => refreshUnread());
 }
 
 // ✓ enviado · ✓✓ azul visto · relógio enviando · ! não enviada (estilo WhatsApp)
