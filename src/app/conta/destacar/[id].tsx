@@ -7,7 +7,7 @@ import { Button, Chip, colors, Notice, PriceTag } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { formatPrice } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
-import { BUMP_PRICE, FEATURE_PLANS } from '@/lib/types';
+import { BUMP_PRICE, FEATURE_PLANS, pixFeaturePrice } from '@/lib/types';
 
 type Payment = {
   id: string;
@@ -98,6 +98,8 @@ export default function Destacar() {
   };
 
   const price = bump ? BUMP_PRICE : FEATURE_PLANS.find((p) => p.days === plan)!.price;
+  // Destaque com Pix: 20% de desconto
+  const pixPrice = bump ? price : pixFeaturePrice(price);
 
   if (payment?.status === 'paid') {
     return (
@@ -127,12 +129,16 @@ export default function Destacar() {
 
   if (payment) {
     const over = payment.status !== 'pending';
+    const discounted = !bump && payment.method === 'pix' && price > Number(payment.amount);
     return (
       <ScrollView contentContainerStyle={styles.container}>
         <Text style={styles.h1}>Pague com Pix</Text>
-        <Text style={styles.muted}>
-          {bump ? 'Subir anúncio' : `Destaque ${plan} dias`} · {formatPrice(payment.amount)}
-        </Text>
+        <View style={styles.payLine}>
+          <Text style={styles.muted}>{bump ? 'Subir anúncio' : `Destaque ${plan} dias`} ·</Text>
+          {discounted && <Text style={styles.strike}>{formatPrice(price)}</Text>}
+          <Text style={[styles.muted, { color: colors.text, fontWeight: '800' }]}>{formatPrice(payment.amount)}</Text>
+          {discounted && <Text style={styles.off}>20% OFF no Pix</Text>}
+        </View>
         {over ? (
           <Notice tone="warn">
             {payment.status === 'expired' ? 'Este Pix venceu.' : 'Este pagamento não foi concluído.'} Gere um novo para tentar de
@@ -183,6 +189,9 @@ export default function Destacar() {
           <Text style={styles.label}>
             Seu anúncio aparece na tela inicial e no topo das buscas, com a etiqueta "Destaque".
           </Text>
+          <View style={styles.promo}>
+            <Text style={styles.promoText}>🏷️ Pagando com Pix, o destaque sai com 20% de desconto.</Text>
+          </View>
           {FEATURE_PLANS.map((p) => {
             const on = p.days === plan;
             return (
@@ -193,7 +202,14 @@ export default function Destacar() {
                 onPress={() => setPlan(p.days)}
                 style={[styles.plan, on && { borderColor: colors.primary, borderWidth: 2 }]}>
                 <Text style={styles.planDays}>{p.days} dias</Text>
-                <PriceTag style={{ alignSelf: 'center' }}>{formatPrice(p.price)}</PriceTag>
+                {method === 'pix' ? (
+                  <View style={styles.planPrice}>
+                    <Text style={styles.strike}>{formatPrice(p.price)}</Text>
+                    <PriceTag>{formatPrice(pixFeaturePrice(p.price))}</PriceTag>
+                  </View>
+                ) : (
+                  <PriceTag style={{ alignSelf: 'center' }}>{formatPrice(p.price)}</PriceTag>
+                )}
               </Pressable>
             );
           })}
@@ -209,8 +225,12 @@ export default function Destacar() {
 
       {method === 'pix' ? (
         <>
-          <Notice>Pix direto no app, sem taxa extra. O QR Code aparece na próxima tela.</Notice>
-          <Button title={`Pagar ${formatPrice(price)} com Pix`} onPress={pay} loading={loading} />
+          <Notice>
+            {bump
+              ? 'Pix direto no app, sem taxa extra. O QR Code aparece na próxima tela.'
+              : `Com Pix você paga ${formatPrice(pixPrice)} em vez de ${formatPrice(price)} (20% de desconto). O QR Code aparece na próxima tela.`}
+          </Notice>
+          <Button title={`Pagar ${formatPrice(pixPrice)} com Pix`} onPress={pay} loading={loading} />
         </>
       ) : (
         <>
@@ -227,6 +247,21 @@ const styles = StyleSheet.create({
   container: { padding: 16, gap: 14, paddingBottom: 40 },
   h1: { fontSize: 22, fontWeight: '800', color: colors.text },
   muted: { color: colors.muted, fontSize: 15 },
+  payLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  strike: { color: colors.muted, fontSize: 14, fontWeight: '600', textDecorationLine: 'line-through' },
+  off: {
+    backgroundColor: colors.okSoft,
+    color: colors.ok,
+    fontSize: 12,
+    fontWeight: '900',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  planPrice: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'center' },
+  promo: { padding: 12, borderRadius: 12, backgroundColor: colors.okSoft },
+  promoText: { color: colors.ok, fontWeight: '800', fontSize: 14 },
   label: { color: colors.text, fontSize: 15, lineHeight: 21 },
   box: { gap: 12, padding: 16, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   plan: {

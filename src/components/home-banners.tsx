@@ -22,7 +22,7 @@ type Banner = {
 };
 
 // Textos genéricos (o app ainda não tem nome definitivo).
-// O desconto do destaque é só texto por enquanto: o pagamento ainda não existe.
+// O desconto do destaque vale no Pix (calculado na função "pagamento" do Supabase).
 const BANNERS: Banner[] = [
   {
     key: 'como-funciona',
@@ -72,7 +72,7 @@ const BANNERS: Banner[] = [
     key: 'destaque',
     badge: '20% OFF',
     title: 'Fique no topo',
-    text: 'Destaque seu anúncio na tela inicial e venda mais rápido, com 20% de desconto.',
+    text: 'Destaque seu anúncio na tela inicial e venda mais rápido. Pagando com Pix, 20% de desconto.',
     cta: 'Destacar anúncio',
     to: '/conta/destaques',
     bg: '#FFC83D',
