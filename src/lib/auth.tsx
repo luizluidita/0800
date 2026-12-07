@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 
 import { supabase } from './supabase';
 
-type AuthState = { session: Session | null; loading: boolean };
+type AuthState = { session: Session | null; loading: boolean; recovery?: boolean };
 
 const AuthContext = createContext<AuthState>({ session: null, loading: true });
 
@@ -15,7 +15,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setState({ session: data.session, loading: false });
     });
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      setState({ session, loading: false });
+      // PASSWORD_RECOVERY: entrou pelo link do e-mail "Esqueci minha senha"
+      setState(() => ({ session, loading: false, recovery: event === 'PASSWORD_RECOVERY' }));
       // Garante que quem entrou tem perfil (anúncios e chat dependem dele).
       // Fora do callback, como o Supabase recomenda, para não travar a sessão.
       if (session && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
