@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { OrderPanel } from '@/components/order-panel';
 import { ReviewBox } from '@/components/review-box';
 import { colors, PriceTag } from '@/components/ui';
 import { useUserId } from '@/lib/auth';
@@ -28,12 +29,13 @@ type Message = {
   body: string;
   created_at: string;
   read_at?: string | null;
+  kind?: 'text' | 'order';
   // Só no aparelho de quem mandou, enquanto a mensagem ainda vai para o servidor
   status?: 'sending' | 'failed';
 };
 
-const FIELDS: string = 'id,sender_id,body,created_at,read_at';
-const FIELDS_OLD: string = 'id,sender_id,body,created_at'; // se o banco ainda não tiver a coluna read_at
+const FIELDS: string = 'id,sender_id,body,created_at,read_at,kind';
+const FIELDS_OLD: string = 'id,sender_id,body,created_at'; // se o banco ainda não tiver as colunas novas
 
 // Marca como vistas as mensagens da outra pessoa, só se a tela estiver aberta na frente
 function markRead(conversationId: string) {
@@ -41,7 +43,15 @@ function markRead(conversationId: string) {
   supabase.rpc('mark_conversation_read', { p_conversation_id: conversationId }).then(() => refreshUnread());
 }
 
-type ChatListing = { id: string; title: string; price: number; photos: string[]; status: ListingStatus; expires_at: string };
+type ChatListing = {
+  id: string;
+  title: string;
+  price: number;
+  photos: string[];
+  status: ListingStatus;
+  expires_at: string;
+  reserved_at?: string | null;
+};
 
 // "Hoje", "Ontem" ou a data, para separar as mensagens por dia
 function dayLabel(iso: string): string {
@@ -67,39 +77,52 @@ function Ticks({ msg }: { msg: Message }) {
 }
 
 export default function Chat() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, pedido } = useLocalSearchParams<{
+    id: string;
+    pedido?: string;
+  }>();
   const userId = useUserId();
   const [messages, setMessages] = useState<Message[]>([]);
   const [title, setTitle] = useState('Conversa');
   const [listing, setListing] = useState<ChatListing | null>(null);
   const [text, setText] = useState('');
+  const [otherName, setOtherName] = useState('');
+  // Muda quando chega um aviso de pedido: a caixa do pedido recarrega
+  const [orderKey, setOrderKey] = useState(0);
+  // Acabou de tocar em Comprar no anúncio
+  const [sent, setSent] = useState(pedido === '1');
   const listRef = useRef<FlatList<Message>>(null);
+  const reloadListing = useRef<() => void>(() => {});
   const userIdRef = useRef(userId);
   userIdRef.current = userId;
 
   useEffect(() => {
     // Nome da outra pessoa no topo e o anúncio logo abaixo (toque para abrir)
-    supabase
-      .from('conversations')
-      .select(
-        'buyer_id,listing:listings(id,title,price,photos,status,expires_at),' +
-          'buyer:profiles!conversations_buyer_id_fkey(name),seller:profiles!conversations_seller_id_fkey(name)',
-      )
-      .eq('id', id)
-      .maybeSingle()
-      .then(({ data }) => {
-        const c = data as unknown as {
-          buyer_id: string;
-          listing: ChatListing | null;
-          buyer: { name: string } | null;
-          seller: { name: string } | null;
-        } | null;
-        if (!c) return;
-        const iAmBuyer = c.buyer_id === userIdRef.current;
-        const other = iAmBuyer ? c.seller?.name : c.buyer?.name;
-        setTitle(other || c.listing?.title || 'Conversa');
-        setListing(c.listing);
-      });
+    const loadHeader = () =>
+      supabase
+        .from('conversations')
+        .select(
+          'buyer_id,listing:listings(id,title,price,photos,status,expires_at,reserved_at),' +
+            'buyer:profiles!conversations_buyer_id_fkey(name),seller:profiles!conversations_seller_id_fkey(name)',
+        )
+        .eq('id', id)
+        .maybeSingle()
+        .then(({ data }) => {
+          const c = data as unknown as {
+            buyer_id: string;
+            listing: ChatListing | null;
+            buyer: { name: string } | null;
+            seller: { name: string } | null;
+          } | null;
+          if (!c) return;
+          const iAmBuyer = c.buyer_id === userIdRef.current;
+          const other = iAmBuyer ? c.seller?.name : c.buyer?.name;
+          setTitle(other || c.listing?.title || 'Conversa');
+          setOtherName(other || (iAmBuyer ? 'o vendedor' : 'o comprador'));
+          setListing(c.listing);
+        });
+    loadHeader();
+    reloadListing.current = loadHeader;
 
     const load = async () => {
       let res = await supabase.from('messages').select(FIELDS).eq('conversation_id', id).order('created_at');
@@ -116,20 +139,42 @@ export default function Chat() {
       .channel(`chat-${id}`)
       .on(
         'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` },
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'messages',
+          filter: `conversation_id=eq.${id}`,
+        },
         (payload) => {
           const msg = payload.new as Message;
           setMessages((list) => (list.some((m) => m.id === msg.id) ? list : [...list, msg]));
           if (msg.sender_id !== userIdRef.current) markRead(id);
+          if (msg.kind === 'order') setOrderKey((k) => k + 1);
         },
       )
       .on(
         'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` },
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'messages',
+          filter: `conversation_id=eq.${id}`,
+        },
         (payload) => {
           const msg = payload.new as Message;
           setMessages((list) => list.map((m) => (m.id === msg.id ? { ...m, read_at: msg.read_at } : m)));
         },
+      )
+      // Pedido mudou (aceito, cancelado, entrega combinada...)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'orders',
+          filter: `conversation_id=eq.${id}`,
+        },
+        () => setOrderKey((k) => k + 1),
       )
       .subscribe();
 
@@ -165,7 +210,13 @@ export default function Chat() {
     const tempId = -Date.now();
     setMessages((list) => [
       ...list,
-      { id: tempId, sender_id: userId, body, created_at: new Date().toISOString(), status: 'sending' },
+      {
+        id: tempId,
+        sender_id: userId,
+        body,
+        created_at: new Date().toISOString(),
+        status: 'sending',
+      },
     ]);
     deliver(tempId, body);
   }
@@ -183,7 +234,15 @@ export default function Chat() {
         ? 'Pausado'
         : isExpired(listing)
           ? 'Expirado'
-          : '';
+          : listing.reserved_at
+            ? 'Reservado'
+            : '';
+
+  useEffect(() => {
+    if (!sent) return;
+    const t = setTimeout(() => setSent(false), 8000);
+    return () => clearTimeout(t);
+  }, [sent]);
 
   return (
     <SafeAreaView edges={['bottom']} style={{ flex: 1 }}>
@@ -213,6 +272,18 @@ export default function Chat() {
           <Text style={{ color: colors.muted, fontSize: 18 }}>›</Text>
         </Pressable>
       )}
+      {sent && (
+        <Text style={styles.sent} onPress={() => setSent(false)}>
+          ✅ Pedido enviado! {otherName ? `${otherName} foi avisado` : 'O vendedor foi avisado'} e vai responder aqui.
+        </Text>
+      )}
+      <OrderPanel
+        conversationId={id}
+        userId={userId}
+        otherName={otherName || 'a outra pessoa'}
+        refreshKey={orderKey}
+        onChanged={() => reloadListing.current()}
+      />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -228,26 +299,46 @@ export default function Chat() {
           }
           renderItem={({ item, index }) => {
             const mine = item.sender_id === userId;
+            const isOrder = item.kind === 'order';
             const prev = messages[index - 1];
-            const newDay = !prev || new Date(prev.created_at).toDateString() !== new Date(item.created_at).toDateString();
+            const newDay =
+              !prev || new Date(prev.created_at).toDateString() !== new Date(item.created_at).toDateString();
             return (
               <View style={{ gap: 6 }}>
-              {newDay && <Text style={styles.day}>{dayLabel(item.created_at)}</Text>}
-              <Pressable
-                disabled={item.status !== 'failed'}
-                onPress={() => retry(item)}
-                style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
-                <Text style={{ color: mine ? '#fff' : colors.text, fontSize: 15 }}>{item.body}</Text>
-                <View style={styles.meta}>
-                  {item.status === 'failed' && (
-                    <Text style={[styles.time, { color: '#fff', fontWeight: '700' }]}>Não enviada. Toque para tentar de novo</Text>
-                  )}
-                  <Text style={[styles.time, { color: mine ? 'rgba(255,255,255,0.8)' : colors.muted }]}>
-                    {new Date(item.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                {newDay && <Text style={styles.day}>{dayLabel(item.created_at)}</Text>}
+                <Pressable
+                  disabled={item.status !== 'failed'}
+                  onPress={() => retry(item)}
+                  style={[styles.bubble, mine ? styles.mine : styles.theirs, isOrder && styles.orderBubble]}>
+                  {isOrder && <Text style={styles.orderLabel}>PEDIDO DE COMPRA</Text>}
+                  <Text
+                    style={{
+                      color: mine && !isOrder ? '#fff' : colors.text,
+                      fontSize: 15,
+                    }}>
+                    {item.body}
                   </Text>
-                  {mine && <Ticks msg={item} />}
-                </View>
-              </Pressable>
+                  <View style={styles.meta}>
+                    {item.status === 'failed' && (
+                      <Text style={[styles.time, { color: '#fff', fontWeight: '700' }]}>
+                        Não enviada. Toque para tentar de novo
+                      </Text>
+                    )}
+                    <Text
+                      style={[
+                        styles.time,
+                        {
+                          color: mine && !isOrder ? 'rgba(255,255,255,0.8)' : colors.muted,
+                        },
+                      ]}>
+                      {new Date(item.created_at).toLocaleTimeString('pt-BR', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </Text>
+                    {mine && !isOrder && <Ticks msg={item} />}
+                  </View>
+                </Pressable>
               </View>
             );
           }}
@@ -290,7 +381,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  listingPhoto: { width: 44, height: 44, borderRadius: 8, backgroundColor: colors.border },
+  listingPhoto: {
+    width: 44,
+    height: 44,
+    borderRadius: 8,
+    backgroundColor: colors.border,
+  },
   listingTitle: { fontSize: 14, fontWeight: '700', color: colors.text },
   listingNote: { fontSize: 12, fontWeight: '800', color: colors.accent },
   day: {
@@ -305,11 +401,53 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  empty: { textAlign: 'center', color: colors.muted, fontSize: 14, marginTop: 24, paddingHorizontal: 24 },
+  sent: {
+    marginHorizontal: 12,
+    marginTop: 10,
+    padding: 10,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: colors.okSoft,
+    color: colors.ok,
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  // Aviso automático do pedido: etiqueta amarela, dos dois lados
+  orderBubble: {
+    backgroundColor: colors.warnSoft,
+    borderWidth: 1,
+    borderColor: colors.tag,
+    maxWidth: '88%',
+  },
+  orderLabel: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: colors.warn,
+    letterSpacing: 0.5,
+    marginBottom: 3,
+  },
+  empty: {
+    textAlign: 'center',
+    color: colors.muted,
+    fontSize: 14,
+    marginTop: 24,
+    paddingHorizontal: 24,
+  },
   bubble: { maxWidth: '80%', padding: 10, borderRadius: 12 },
   mine: { alignSelf: 'flex-end', backgroundColor: colors.primary },
-  theirs: { alignSelf: 'flex-start', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
-  meta: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', gap: 4, marginTop: 4 },
+  theirs: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  meta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-end',
+    gap: 4,
+    marginTop: 4,
+  },
   time: { fontSize: 10 },
   tick: { fontSize: 14, fontWeight: '700', lineHeight: 16 },
   tickDouble: { letterSpacing: -4, paddingRight: 4 },
@@ -335,5 +473,10 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.text,
   },
-  send: { backgroundColor: colors.primary, borderRadius: 20, paddingHorizontal: 16, justifyContent: 'center' },
+  send: {
+    backgroundColor: colors.primary,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
+  },
 });

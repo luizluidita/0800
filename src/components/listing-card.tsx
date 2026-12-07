@@ -13,7 +13,8 @@ const STATUS_LABEL = { active: '', paused: 'Pausado', sold: 'Vendido' } as const
 export function ListingCard({ item }: { item: ListingSummary }) {
   const cover = photoUrl(item.photos[0]);
   // Ex.: nos Favoritos, um anúncio que já foi vendido, pausado ou venceu
-  const badge = item.status !== 'active' ? STATUS_LABEL[item.status] : isExpired(item) ? 'Expirado' : '';
+  const badge =
+    item.status !== 'active' ? STATUS_LABEL[item.status] : isExpired(item) ? 'Expirado' : item.reserved_at ? 'Reservado' : '';
   return (
     <Pressable
       onPress={() => router.push(`/anuncio/${item.id}`)}

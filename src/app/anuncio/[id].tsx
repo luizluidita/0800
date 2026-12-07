@@ -16,12 +16,14 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
+import { BuySheet } from '@/components/buy-sheet';
 import { Icon } from '@/components/icon';
 import { MiniCard } from '@/components/listing-card';
 import { Button, Chip, colors, Empty, Loading, PriceTag } from '@/components/ui';
 import { getProfileSummary, type ProfileSummary } from '@/lib/account';
 import { useUserId } from '@/lib/auth';
 import { formatPrice, plural } from '@/lib/format';
+import { buyVerb, createOrder, OPEN_STATUSES, type OrderStatus } from '@/lib/orders';
 import { addRecentListing, getRecentListings } from '@/lib/prefs';
 import { photoUrl, PHOTO_BUCKET, supabase } from '@/lib/supabase';
 import { daysLeft, LISTING_SUMMARY_FIELDS, type ListingStatus, type ListingSummary } from '@/lib/types';
@@ -40,8 +42,9 @@ type Listing = {
   status: ListingStatus;
   created_at: string;
   expires_at: string;
+  reserved_at: string | null;
   seller: { name: string; city: string | null; created_at: string } | null;
-  category: { name: string; icon: string } | null;
+  category: { name: string; icon: string; slug: string } | null;
 };
 
 const REASONS = ['Golpe ou fraude', 'Produto proibido', 'Conteúdo ofensivo', 'Anúncio repetido', 'Outro'];
@@ -70,6 +73,14 @@ export default function Anuncio() {
   const [scrolled, setScrolled] = useState(false);
   const [fullDesc, setFullDesc] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  // Botão Comprar: pedido aberto desta pessoa neste anúncio (ou, para o dono, quantos pedidos esperam resposta)
+  const [myOrder, setMyOrder] = useState<{
+    conversation_id: string;
+    status: OrderStatus;
+  } | null>(null);
+  const [ownerOrders, setOwnerOrders] = useState(0);
+  const [buying, setBuying] = useState(false);
+  const [buyError, setBuyError] = useState('');
 
   const load = useCallback(async () => {
     // Busca o anúncio sozinho e depois o anunciante e a categoria, em consultas separadas:
@@ -77,7 +88,7 @@ export default function Anuncio() {
     const { data, error } = await supabase
       .from('listings')
       .select(
-        'id,user_id,category_id,title,description,price,condition,city,neighborhood,photos,status,created_at,expires_at',
+        'id,user_id,category_id,title,description,price,condition,city,neighborhood,photos,status,created_at,expires_at,reserved_at',
       )
       .eq('id', id)
       .maybeSingle();
@@ -94,9 +105,13 @@ export default function Anuncio() {
     }
     const [seller, category] = await Promise.all([
       supabase.from('profiles').select('name,city,created_at').eq('id', data.user_id).maybeSingle(),
-      supabase.from('categories').select('name,icon').eq('id', data.category_id).maybeSingle(),
+      supabase.from('categories').select('name,icon,slug').eq('id', data.category_id).maybeSingle(),
     ]);
-    const listing = { ...data, seller: seller.data, category: category.data } as Listing;
+    const listing = {
+      ...data,
+      seller: seller.data,
+      category: category.data,
+    } as Listing;
     setItem(listing);
 
     getProfileSummary(listing.user_id).then(setSummary);
@@ -119,7 +134,9 @@ export default function Anuncio() {
       });
 
     // Vistos recentemente: guardados neste aparelho
-    const ids = getRecentListings().filter((x) => x !== listing.id).slice(0, 10);
+    const ids = getRecentListings()
+      .filter((x) => x !== listing.id)
+      .slice(0, 10);
     addRecentListing(listing.id);
     if (ids.length) {
       supabase
@@ -133,6 +150,23 @@ export default function Anuncio() {
     } else setRecent([]);
 
     if (userId) {
+      supabase
+        .from('orders')
+        .select('conversation_id,status,buyer_id')
+        .eq('listing_id', listing.id)
+        .in('status', OPEN_STATUSES)
+        .then(({ data: rows }) => {
+          const list =
+            (rows as
+              | {
+                  conversation_id: string;
+                  status: OrderStatus;
+                  buyer_id: string;
+                }[]
+              | null) ?? [];
+          setMyOrder(list.find((r) => r.buyer_id === userId) ?? null);
+          setOwnerOrders(listing.user_id === userId ? list.filter((r) => r.status === 'pending').length : 0);
+        });
       const fav = await supabase.from('favorites').select('listing_id').eq('listing_id', id).maybeSingle();
       setFavorite(!!fav.data);
     }
@@ -174,7 +208,10 @@ export default function Anuncio() {
   const isOwner = listing.user_id === userId;
   const sellerName = listing.seller?.name || 'Usuário do 0800';
   const sellerSince = listing.seller
-    ? new Date(listing.seller.created_at).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+    ? new Date(listing.seller.created_at).toLocaleDateString('pt-BR', {
+        month: 'long',
+        year: 'numeric',
+      })
     : '';
   const longDesc = (listing.description || '').length > 280;
   const expired = new Date(listing.expires_at).getTime() <= Date.now();
@@ -237,10 +274,31 @@ export default function Anuncio() {
   async function openChat() {
     if (!userId) return needLogin();
     setBusy(true);
-    const { data, error } = await supabase.rpc('start_conversation', { p_listing_id: id });
+    const { data, error } = await supabase.rpc('start_conversation', {
+      p_listing_id: id,
+    });
     setBusy(false);
     if (error) setMessage(error.message);
     else router.push(`/chat/${data}`);
+  }
+
+  function startBuy() {
+    if (!userId) return needLogin();
+    if (myOrder) return router.push(`/chat/${myOrder.conversation_id}`);
+    setBuyError('');
+    setBuying(true);
+  }
+
+  async function sendOrder() {
+    setBusy(true);
+    const { data, error } = await createOrder(id);
+    setBusy(false);
+    if (error || !data) {
+      setBuyError(error ?? 'Não deu certo. Tente de novo.');
+      return;
+    }
+    setBuying(false);
+    router.push(`/chat/${data.conversation_id}${data.existing ? '' : '?pedido=1'}` as never);
   }
 
   async function setStatus(status: ListingStatus) {
@@ -291,13 +349,16 @@ export default function Anuncio() {
   }
 
   const created = new Date(listing.created_at);
+  const verb = buyVerb(listing.category?.slug);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView
         onScroll={onScroll}
         scrollEventThrottle={32}
-        contentContainerStyle={{ paddingBottom: isOwner ? 40 : 110 + insets.bottom }}>
+        contentContainerStyle={{
+          paddingBottom: isOwner ? 40 : 130 + insets.bottom,
+        }}>
         <View style={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' }}>
           {/* Fotos */}
           {listing.photos.length ? (
@@ -312,7 +373,11 @@ export default function Anuncio() {
                   <Image
                     key={p}
                     source={{ uri: photoUrl(p) }}
-                    style={{ width, height: photoHeight, backgroundColor: colors.border }}
+                    style={{
+                      width,
+                      height: photoHeight,
+                      backgroundColor: colors.border,
+                    }}
                     contentFit="cover"
                   />
                 ))}
@@ -334,6 +399,17 @@ export default function Anuncio() {
             <PriceTag size={24}>{formatPrice(listing.price)}</PriceTag>
             <Text style={styles.title}>{listing.title}</Text>
             <Text style={styles.meta}>📍 {[listing.neighborhood, listing.city].filter(Boolean).join(', ')}</Text>
+            {!unavailable && !!listing.reserved_at && (
+              <View style={[styles.unavailable, { backgroundColor: colors.warnSoft }]}>
+                <Text style={[styles.unavailableText, { color: colors.warn }]}>
+                  {myOrder?.status === 'accepted'
+                    ? '✅ Reservado para você. Combine a entrega no chat.'
+                    : isOwner
+                      ? '🔒 Reservado: um comprador está combinando a entrega com você.'
+                      : '🔒 Reservado para outra pessoa. Você ainda pode conversar com o vendedor.'}
+                </Text>
+              </View>
+            )}
             {!!unavailable && (
               <View style={styles.unavailable}>
                 <Text style={styles.unavailableText}>
@@ -377,6 +453,12 @@ export default function Anuncio() {
                     ? `Seu anúncio fica no ar por mais ${daysLeft(listing.expires_at)} dias.`
                     : 'Seu anúncio expirou. Anuncie de novo em Conta › Meus anúncios.'}
                 </Text>
+                {ownerOrders > 0 && (
+                  <Button
+                    title={`🛒 ${ownerOrders} ${ownerOrders === 1 ? 'pedido de compra esperando' : 'pedidos de compra esperando'} resposta`}
+                    onPress={() => router.push('/conta/pedidos?aba=vendas' as never)}
+                  />
+                )}
                 <Button title="🔗 Compartilhar anúncio" onPress={share} />
                 {listing.status === 'active' && !expired && (
                   <Button
@@ -385,7 +467,11 @@ export default function Anuncio() {
                     onPress={() => router.push(`/conta/destacar/${id}?modo=destacar` as never)}
                   />
                 )}
-                <Button title="✏️ Editar anúncio" variant="outline" onPress={() => router.push(`/conta/editar/${id}` as never)} />
+                <Button
+                  title="✏️ Editar anúncio"
+                  variant="outline"
+                  onPress={() => router.push(`/conta/editar/${id}` as never)}
+                />
                 {listing.status !== 'sold' && (
                   <Button title="Marcar como vendido" variant="outline" onPress={() => setStatus('sold')} />
                 )}
@@ -424,7 +510,10 @@ export default function Anuncio() {
             {/* Detalhes */}
             <View style={styles.section}>
               <Text style={styles.h2}>Detalhes</Text>
-              <Detail label="Categoria" value={listing.category ? `${listing.category.icon} ${listing.category.name}` : '—'} />
+              <Detail
+                label="Categoria"
+                value={listing.category ? `${listing.category.icon} ${listing.category.name}` : '—'}
+              />
               <Detail label="Condição" value={listing.condition === 'new' ? 'Novo' : 'Usado'} />
               <Detail label="Bairro" value={listing.neighborhood || '—'} />
               <Detail label="Cidade" value={listing.city} />
@@ -439,7 +528,12 @@ export default function Anuncio() {
             <View style={styles.section}>
               <Text style={styles.h2}>Sobre o anunciante</Text>
               <View style={styles.aboutCard}>
-                <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    gap: 14,
+                    alignItems: 'center',
+                  }}>
                   <Avatar name={sellerName} size={64} />
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={styles.verified}>✓ E-MAIL CONFIRMADO</Text>
@@ -457,7 +551,13 @@ export default function Anuncio() {
                 <View style={styles.divider} />
 
                 <Text style={styles.h3}>Histórico no 0800</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                  }}>
                   {summary?.rating != null && summary.reviews > 0 ? (
                     <>
                       <Text style={[styles.sellerName, { fontSize: 18 }]}>
@@ -483,7 +583,8 @@ export default function Anuncio() {
             <View style={styles.tip}>
               <Text style={[styles.h3, { marginBottom: 4 }]}>🛡️ Dica de segurança</Text>
               <Text style={styles.tipText}>
-                Combine a entrega em um lugar público e movimentado. Veja o produto antes de pagar e nunca pague adiantado.
+                Combine a entrega em um lugar público e movimentado. Veja o produto antes de pagar e nunca pague
+                adiantado.
               </Text>
             </View>
           </View>
@@ -510,7 +611,10 @@ export default function Anuncio() {
               ))}
             <Text style={styles.meta}>
               Publicado em {created.toLocaleDateString('pt-BR')} às{' '}
-              {created.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+              {created.toLocaleTimeString('pt-BR', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
             </Text>
           </View>
         </View>
@@ -521,7 +625,11 @@ export default function Anuncio() {
         style={[
           styles.topBar,
           { paddingTop: insets.top + 8 },
-          scrolled && { backgroundColor: colors.card, borderBottomWidth: 1, borderBottomColor: colors.border },
+          scrolled && {
+            backgroundColor: colors.card,
+            borderBottomWidth: 1,
+            borderBottomColor: colors.border,
+          },
         ]}>
         <RoundButton label="Voltar" onPress={back} solid={scrolled}>
           <Icon name="back" color={scrolled ? colors.text : '#fff'} />
@@ -540,23 +648,56 @@ export default function Anuncio() {
       </View>
 
       {/* Barra de baixo fixa para quem quer comprar */}
+      <BuySheet
+        visible={buying}
+        verb={verb}
+        title={listing.title}
+        price={listing.price}
+        photo={listing.photos[0]}
+        sellerName={sellerName}
+        busy={busy}
+        error={buyError}
+        onClose={() => setBuying(false)}
+        onConfirm={sendOrder}
+      />
+
       {!isOwner && (
         <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
           <View style={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' }}>
-            <Button
-              title={
-                unavailable
-                  ? listing.status === 'sold'
-                    ? 'Anúncio vendido'
-                    : 'Anúncio indisponível'
-                  : userId
-                    ? '💬 Conversar com o vendedor'
-                    : '💬 Entrar para conversar'
-              }
-              onPress={openChat}
-              loading={busy}
-              disabled={!!unavailable}
-            />
+            {unavailable ? (
+              <Button
+                title={listing.status === 'sold' ? 'Anúncio vendido' : 'Anúncio indisponível'}
+                onPress={openChat}
+                disabled
+              />
+            ) : (
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Button
+                  title={userId ? '💬 Chat' : '💬 Conversar'}
+                  variant="outline"
+                  onPress={openChat}
+                  loading={busy && !buying}
+                  style={{ flex: 1 }}
+                />
+                <Button
+                  title={
+                    myOrder
+                      ? myOrder.status === 'accepted'
+                        ? '✅ Minha reserva'
+                        : '🛒 Meu pedido'
+                      : listing.reserved_at
+                        ? '🔒 Reservado'
+                        : `🛒 ${verb}`
+                  }
+                  onPress={startBuy}
+                  disabled={!myOrder && !!listing.reserved_at}
+                  style={{ flex: 1.4 }}
+                />
+              </View>
+            )}
+            {!unavailable && !myOrder && !listing.reserved_at && (
+              <Text style={styles.payHint}>Pagamento na entrega, em mãos. Nada é cobrado pelo app.</Text>
+            )}
           </View>
         </View>
       )}
@@ -612,7 +753,10 @@ function Shelf({ title, items }: { title: string; items: ListingSummary[] }) {
   return (
     <View style={{ gap: 12, marginTop: 24 }}>
       <Text style={[styles.h2, { paddingHorizontal: 16 }]}>{title}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}>
         {items.map((i) => (
           <MiniCard key={i.id} item={i} />
         ))}
@@ -640,7 +784,11 @@ function goHome() {
 }
 
 const styles = StyleSheet.create({
-  noPhoto: { backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  noPhoto: {
+    backgroundColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   counter: {
     position: 'absolute',
     right: 12,
@@ -655,11 +803,26 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   body: { paddingHorizontal: 16, paddingTop: 16, gap: 10 },
-  title: { fontSize: 22, fontWeight: '800', color: colors.text, lineHeight: 28 },
+  title: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: colors.text,
+    lineHeight: 28,
+  },
   meta: { fontSize: 13, color: colors.muted, lineHeight: 18 },
-  unavailable: { backgroundColor: colors.warnSoft, padding: 12, borderRadius: 12 },
+  unavailable: {
+    backgroundColor: colors.warnSoft,
+    padding: 12,
+    borderRadius: 12,
+  },
   unavailableText: { color: colors.warn, fontWeight: '800', fontSize: 15 },
-  message: { color: colors.text, backgroundColor: colors.primarySoft, padding: 12, borderRadius: 12, overflow: 'hidden' },
+  message: {
+    color: colors.text,
+    backgroundColor: colors.primarySoft,
+    padding: 12,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
   sellerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -671,7 +834,13 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   sellerName: { fontSize: 16, fontWeight: '800', color: colors.text },
-  ratingBox: { borderLeftWidth: 1, borderLeftColor: colors.border, paddingLeft: 12, minWidth: 64, alignItems: 'center' },
+  ratingBox: {
+    borderLeftWidth: 1,
+    borderLeftColor: colors.border,
+    paddingLeft: 12,
+    minWidth: 64,
+    alignItems: 'center',
+  },
   ratingText: { fontSize: 16, fontWeight: '800', color: colors.text },
   star: { color: '#F5A623' },
   section: { gap: 10, marginTop: 14 },
@@ -689,11 +858,21 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 14,
   },
-  verified: { fontSize: 11, fontWeight: '800', color: colors.ok, letterSpacing: 0.5 },
+  verified: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.ok,
+    letterSpacing: 0.5,
+  },
   aboutLine: { fontSize: 15, color: colors.text },
   divider: { height: 1, backgroundColor: colors.border },
   stats: { flexDirection: 'row', gap: 12 },
-  tip: { backgroundColor: colors.warnSoft, borderRadius: 14, padding: 14, marginTop: 14 },
+  tip: {
+    backgroundColor: colors.warnSoft,
+    borderRadius: 14,
+    padding: 14,
+    marginTop: 14,
+  },
   tipText: { color: colors.text, fontSize: 14, lineHeight: 20 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   topBar: {
@@ -708,7 +887,20 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   topTitle: { flex: 1, fontSize: 16, fontWeight: '800', color: colors.text },
-  round: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  round: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  payHint: {
+    marginTop: 6,
+    textAlign: 'center',
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.muted,
+  },
   bottomBar: {
     position: 'absolute',
     left: 0,

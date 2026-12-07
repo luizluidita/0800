@@ -10,7 +10,7 @@ import { getLangPref, getThemePref, LANG_LABEL, THEME_LABEL } from '@/lib/prefs'
 import { supabase } from '@/lib/supabase';
 import { isExpired, LISTING_SUMMARY_FIELDS, type ListingSummary } from '@/lib/types';
 
-type Counts = { active: number; featured: number; favorites: number; alerts: number };
+type Counts = { active: number; featured: number; favorites: number; alerts: number; buying: number; toAnswer: number };
 
 export default function Conta() {
   const { session } = useAuth();
@@ -34,13 +34,17 @@ export default function Conta() {
         supabase.from('listings').select(LISTING_SUMMARY_FIELDS).eq('user_id', userId),
         supabase.from('favorites').select('listing_id', { count: 'exact', head: true }),
         supabase.from('saved_searches').select('id', { count: 'exact', head: true }).eq('alert', true),
-      ]).then(([mine, favs, alerts]) => {
+        supabase.from('orders').select('buyer_id,seller_id,status').in('status', ['pending', 'accepted']),
+      ]).then(([mine, favs, alerts, orders]) => {
+        const open = (orders.data as { buyer_id: string; seller_id: string; status: string }[] | null) ?? [];
         const list = (mine.data as ListingSummary[] | null) ?? [];
         setCounts({
           active: list.filter((l) => l.status === 'active' && !isExpired(l)).length,
           featured: countFeatured(list),
           favorites: favs.count ?? 0,
           alerts: alerts.count ?? 0,
+          buying: open.filter((o) => o.buyer_id === userId).length,
+          toAnswer: open.filter((o) => o.seller_id === userId && o.status === 'pending').length,
         });
       });
     }, [userId, session]),
@@ -79,6 +83,11 @@ export default function Conta() {
       <SectionTitle>VENDER</SectionTitle>
       <MenuCard>
         <MenuRow first label="Meus anúncios" value={counts ? String(counts.active) : ''} onPress={go('/conta/meus-anuncios')} />
+        <MenuRow
+          label="Pedidos recebidos"
+          value={counts?.toAnswer ? `🛒 ${counts.toAnswer} para responder` : ''}
+          onPress={go('/conta/pedidos?aba=vendas')}
+        />
         <MenuRow label="Desempenho" onPress={go('/conta/desempenho')} />
         <MenuRow
           label="Meus destaques"
@@ -89,7 +98,13 @@ export default function Conta() {
 
       <SectionTitle>COMPRAR</SectionTitle>
       <MenuCard>
-        <MenuRow first label="Favoritos" value={counts ? String(counts.favorites) : ''} onPress={go('/favoritos')} />
+        <MenuRow
+          first
+          label="Minhas compras"
+          value={counts?.buying ? `${counts.buying} em andamento` : ''}
+          onPress={go('/conta/pedidos?aba=compras')}
+        />
+        <MenuRow label="Favoritos" value={counts ? String(counts.favorites) : ''} onPress={go('/favoritos')} />
         <MenuRow
           label="Buscas salvas"
           value={counts?.alerts ? `${counts.alerts} ${counts.alerts === 1 ? 'alerta' : 'alertas'}` : ''}

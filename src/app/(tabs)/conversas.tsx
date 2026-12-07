@@ -6,6 +6,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, Empty, Loading } from '@/components/ui';
 import { useUserId } from '@/lib/auth';
 import { timeAgo } from '@/lib/format';
+import { OPEN_STATUSES, ORDER_LABEL, type OrderStatus } from '@/lib/orders';
 import { photoUrl, supabase } from '@/lib/supabase';
 import { refreshUnread, useUnread } from '@/lib/unread';
 
@@ -22,6 +23,8 @@ export default function Conversas() {
   const userId = useUserId();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [last, setLast] = useState<Record<string, { body: string; mine: boolean }>>({});
+  // Conversas com pedido de compra em andamento: etiqueta "Pedido" ou "Reservado"
+  const [orders, setOrders] = useState<Record<string, OrderStatus>>({});
 
   const { byConversation, total } = useUnread();
   const focused = useRef(false);
@@ -37,6 +40,16 @@ export default function Conversas() {
     const list = (data as unknown as Row[]) ?? [];
     setRows(list);
     if (!list.length) return;
+
+    supabase
+      .from('orders')
+      .select('conversation_id,status')
+      .in('status', OPEN_STATUSES)
+      .then(({ data: open }) => {
+        const map: Record<string, OrderStatus> = {};
+        for (const o of (open as { conversation_id: string; status: OrderStatus }[] | null) ?? []) map[o.conversation_id] = o.status;
+        setOrders(map);
+      });
 
     // Última mensagem de cada conversa, para mostrar um trecho na lista (como no WhatsApp)
     const { data: msgs } = await supabase
@@ -86,7 +99,14 @@ export default function Conversas() {
           <Pressable style={styles.row} onPress={() => router.push(`/chat/${item.id}`)}>
             {cover ? <Image source={{ uri: cover }} style={styles.thumb} /> : <View style={styles.thumb} />}
             <View style={{ flex: 1 }}>
-              <Text style={[styles.name, unread > 0 && styles.bold]}>{other}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={[styles.name, unread > 0 && styles.bold]} numberOfLines={1}>
+                  {other}
+                </Text>
+                {!!orders[item.id] && (
+                  <Text style={styles.order}>{orders[item.id] === 'pending' ? '🛒 Pedido' : `🔒 ${ORDER_LABEL.accepted}`}</Text>
+                )}
+              </View>
               <Text style={styles.sub} numberOfLines={1}>
                 {iAmBuyer ? 'Comprando: ' : 'Vendendo: '}
                 {item.listing?.title ?? 'anúncio indisponível'}
@@ -128,6 +148,16 @@ const styles = StyleSheet.create({
   sub: { fontSize: 13, color: colors.muted },
   preview: { fontSize: 14, color: colors.muted, marginTop: 2 },
   bold: { fontWeight: '800' },
+  order: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.tagText,
+    backgroundColor: colors.tag,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
   subUnread: { color: colors.text, fontWeight: '600' },
   timeUnread: { color: colors.primaryText, fontWeight: '700' },
   right: { alignItems: 'flex-end', gap: 6 },

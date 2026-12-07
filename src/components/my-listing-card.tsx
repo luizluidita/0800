@@ -36,6 +36,7 @@ export function MyListingCard({ item, bucket, stats, onAction, hideMenu }: Props
         : item.status === 'sold'
           ? 'Vendido'
           : 'Pausado',
+    bucket === 'publicados' && item.reserved_at ? '🔒 Reservado' : null,
     stats ? `${stats.views} ${stats.views === 1 ? 'visita' : 'visitas'}` : null,
     stats ? `${stats.contacts} ${stats.contacts === 1 ? 'contato' : 'contatos'}` : null,
   ]

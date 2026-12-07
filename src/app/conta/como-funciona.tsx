@@ -12,9 +12,14 @@ const STEPS = [
     text: 'Busque ou navegue pelas categorias. Veja fotos, descrição, preço e o perfil de quem vende.',
   },
   {
+    icon: '🛒',
+    title: 'Toque em Comprar',
+    text: 'O vendedor recebe o pedido na hora. Se aceitar, o anúncio fica Reservado para você. Nada é cobrado pelo app.',
+  },
+  {
     icon: '💬',
     title: 'Combine pelo chat',
-    text: 'Tire dúvidas, negocie o preço e combine dia, hora e local do encontro. Tudo fica registrado no chat.',
+    text: 'Tire dúvidas, negocie o preço e combine local, dia e horário da entrega (tem botão para isso no chat). Tudo fica registrado.',
   },
   {
     icon: '📍',
@@ -34,7 +39,7 @@ const STEPS = [
   {
     icon: '⭐',
     title: 'Negócio concluído',
-    text: 'Quem vendeu marca o anúncio como vendido. Aí vocês dois podem se avaliar, e isso ajuda toda a comunidade.',
+    text: 'Depois da entrega, os dois tocam em "Negócio concluído" no chat. O anúncio vai para Vendidos e vocês podem se avaliar.',
   },
 ];
 
