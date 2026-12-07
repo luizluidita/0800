@@ -102,6 +102,7 @@ export default function Conta() {
         <MenuRow label="Idioma" value={LANG_LABEL[getLangPref()]} onPress={go('/conta/idioma')} />
         <MenuRow label="Minha conta" onPress={go('/conta/minha-conta')} />
         <MenuRow label="Notificações" onPress={go('/conta/notificacoes')} />
+        <MenuRow label="Como funciona a compra e venda" onPress={go('/conta/como-funciona')} />
         <MenuRow label="Dicas de segurança" onPress={go('/conta/seguranca')} />
         <MenuRow label="Ajuda" onPress={go('/conta/ajuda')} />
         <MenuRow label="Privacidade" onPress={go('/conta/privacidade')} />
