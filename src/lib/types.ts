@@ -26,6 +26,12 @@ export const FEATURE_PLANS = [
 ] as const;
 export const BUMP_PRICE = 0.99;
 
+/** Destaque pago com Pix tem 20% de desconto (o servidor cobra este mesmo valor). */
+export const PIX_FEATURE_DISCOUNT = 0.2;
+export function pixFeaturePrice(price: number): number {
+  return Math.round(price * (1 - PIX_FEATURE_DISCOUNT) * 100) / 100;
+}
+
 export function isExpired(l: Pick<ListingSummary, 'expires_at'>): boolean {
   return new Date(l.expires_at).getTime() <= Date.now();
 }

@@ -16,6 +16,9 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 const MP_API = 'https://api.mercadopago.com';
 const PLANS: Record<number, number> = { 7: 4.9, 15: 8.9, 30: 14.9 };
 const BUMP_PRICE = 0.99;
+// Promoção: destaque pago com Pix sai 20% mais barato (o valor é calculado só aqui, no servidor)
+const PIX_FEATURE_DISCOUNT = 0.2;
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -151,7 +154,7 @@ async function handleCreate(user: any, body: any) {
   const listingId = String(body.listing_id ?? '');
   const kind = body.modo === 'subir' ? 'subir' : 'destacar';
   const days = kind === 'subir' ? 0 : Number(body.dias);
-  const amount = kind === 'subir' ? BUMP_PRICE : PLANS[days];
+  const amount = kind === 'subir' ? BUMP_PRICE : PLANS[days] ? round2(PLANS[days] * (1 - PIX_FEATURE_DISCOUNT)) : 0;
   if (!amount) return json({ error: 'Plano inválido.' }, 400);
 
   const { data: listing } = await admin.from('listings').select('id,user_id,title').eq('id', listingId).maybeSingle();
@@ -165,6 +168,7 @@ async function handleCreate(user: any, body: any) {
     .eq('listing_id', listingId)
     .eq('kind', kind)
     .eq('days', days)
+    .eq('amount', amount)
     .eq('status', 'pending')
     .gt('expires_at', new Date(Date.now() + 5 * 60_000).toISOString())
     .order('created_at', { ascending: false })
