@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
+  AppState,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -17,7 +18,32 @@ import { colors } from '@/components/ui';
 import { useUserId } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 
-type Message = { id: number; sender_id: string; body: string; created_at: string };
+type Message = {
+  id: number;
+  sender_id: string;
+  body: string;
+  created_at: string;
+  read_at?: string | null;
+  // Só no aparelho de quem mandou, enquanto a mensagem ainda vai para o servidor
+  status?: 'sending' | 'failed';
+};
+
+const FIELDS: string = 'id,sender_id,body,created_at,read_at';
+const FIELDS_OLD: string = 'id,sender_id,body,created_at'; // se o banco ainda não tiver a coluna read_at
+
+// Marca como vistas as mensagens da outra pessoa, só se a tela estiver aberta na frente
+function markRead(conversationId: string) {
+  if (AppState.currentState !== 'active') return;
+  supabase.rpc('mark_conversation_read', { p_conversation_id: conversationId }).then(() => {});
+}
+
+// ✓ enviado · ✓✓ azul visto · relógio enviando · ! não enviada (estilo WhatsApp)
+function Ticks({ msg }: { msg: Message }) {
+  if (msg.status === 'sending') return <Text style={[styles.tick, styles.tickSent]}>🕓</Text>;
+  if (msg.status === 'failed') return <Text style={[styles.tick, styles.tickFailed]}>!</Text>;
+  if (msg.read_at) return <Text style={[styles.tick, styles.tickDouble, styles.tickRead]}>✓✓</Text>;
+  return <Text style={[styles.tick, styles.tickSent]}>✓</Text>;
+}
 
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -26,6 +52,8 @@ export default function Chat() {
   const [title, setTitle] = useState('Conversa');
   const [text, setText] = useState('');
   const listRef = useRef<FlatList<Message>>(null);
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
 
   useEffect(() => {
     supabase
@@ -38,14 +66,17 @@ export default function Chat() {
         if (listing) setTitle(listing.title);
       });
 
-    supabase
-      .from('messages')
-      .select('id,sender_id,body,created_at')
-      .eq('conversation_id', id)
-      .order('created_at')
-      .then(({ data }) => setMessages(data ?? []));
+    const load = async () => {
+      let res = await supabase.from('messages').select(FIELDS).eq('conversation_id', id).order('created_at');
+      if (res.error) {
+        res = await supabase.from('messages').select(FIELDS_OLD).eq('conversation_id', id).order('created_at');
+      }
+      setMessages((res.data as Message[] | null) ?? []);
+      markRead(id);
+    };
+    load();
 
-    // Recebe mensagens novas na hora
+    // Recebe mensagens novas e o "visto" na hora
     const channel = supabase
       .channel(`chat-${id}`)
       .on(
@@ -54,25 +85,59 @@ export default function Chat() {
         (payload) => {
           const msg = payload.new as Message;
           setMessages((list) => (list.some((m) => m.id === msg.id) ? list : [...list, msg]));
+          if (msg.sender_id !== userIdRef.current) markRead(id);
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${id}` },
+        (payload) => {
+          const msg = payload.new as Message;
+          setMessages((list) => list.map((m) => (m.id === msg.id ? { ...m, read_at: msg.read_at } : m)));
         },
       )
       .subscribe();
 
+    // Voltou para o app/aba com a conversa aberta: marca como visto
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') markRead(id);
+    });
+
     return () => {
+      sub.remove();
       supabase.removeChannel(channel);
     };
   }, [id]);
 
-  async function send() {
+  async function deliver(tempId: number, body: string) {
+    let res = await supabase.from('messages').insert({ conversation_id: id, body }).select(FIELDS).single();
+    if (res.error) {
+      // Banco ainda sem a coluna read_at: o pedido falha inteiro (nada é gravado), então manda de novo sem ela
+      res = await supabase.from('messages').insert({ conversation_id: id, body }).select(FIELDS_OLD).single();
+    }
+    const data = res.data as Message | null;
+    setMessages((list) => {
+      if (!data) return list.map((m) => (m.id === tempId ? { ...m, status: 'failed' as const } : m));
+      const withoutTemp = list.filter((m) => m.id !== tempId);
+      return withoutTemp.some((m) => m.id === data.id) ? withoutTemp : [...withoutTemp, data];
+    });
+  }
+
+  function send() {
     const body = text.trim();
-    if (!body) return;
+    if (!body || !userId) return;
     setText('');
-    const { data } = await supabase
-      .from('messages')
-      .insert({ conversation_id: id, body })
-      .select('id,sender_id,body,created_at')
-      .single();
-    if (data) setMessages((list) => (list.some((m) => m.id === data.id) ? list : [...list, data]));
+    const tempId = -Date.now();
+    setMessages((list) => [
+      ...list,
+      { id: tempId, sender_id: userId, body, created_at: new Date().toISOString(), status: 'sending' },
+    ]);
+    deliver(tempId, body);
+  }
+
+  function retry(msg: Message) {
+    setMessages((list) => list.map((m) => (m.id === msg.id ? { ...m, status: 'sending' as const } : m)));
+    deliver(msg.id, msg.body);
   }
 
   return (
@@ -91,12 +156,21 @@ export default function Chat() {
           renderItem={({ item }) => {
             const mine = item.sender_id === userId;
             return (
-              <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
+              <Pressable
+                disabled={item.status !== 'failed'}
+                onPress={() => retry(item)}
+                style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
                 <Text style={{ color: mine ? '#fff' : colors.text, fontSize: 15 }}>{item.body}</Text>
-                <Text style={[styles.time, { color: mine ? 'rgba(255,255,255,0.8)' : colors.muted }]}>
-                  {new Date(item.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                </Text>
-              </View>
+                <View style={styles.meta}>
+                  {item.status === 'failed' && (
+                    <Text style={[styles.time, { color: '#fff', fontWeight: '700' }]}>Não enviada. Toque para tentar de novo</Text>
+                  )}
+                  <Text style={[styles.time, { color: mine ? 'rgba(255,255,255,0.8)' : colors.muted }]}>
+                    {new Date(item.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                  </Text>
+                  {mine && <Ticks msg={item} />}
+                </View>
+              </Pressable>
             );
           }}
         />
@@ -123,7 +197,14 @@ const styles = StyleSheet.create({
   bubble: { maxWidth: '80%', padding: 10, borderRadius: 12 },
   mine: { alignSelf: 'flex-end', backgroundColor: colors.primary },
   theirs: { alignSelf: 'flex-start', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
-  time: { fontSize: 10, marginTop: 4, alignSelf: 'flex-end' },
+  meta: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', gap: 4, marginTop: 4 },
+  time: { fontSize: 10 },
+  tick: { fontSize: 14, fontWeight: '700', lineHeight: 16 },
+  tickDouble: { letterSpacing: -4, paddingRight: 4 },
+  tickSent: { color: 'rgba(255,255,255,0.85)', fontSize: 13 },
+  // Azul-claro bem vivo para aparecer sobre o balão azul (no WhatsApp o fundo é verde)
+  tickRead: { color: '#7CF3FF' },
+  tickFailed: { color: '#FFC83D', fontSize: 14 },
   inputRow: {
     flexDirection: 'row',
     gap: 8,
