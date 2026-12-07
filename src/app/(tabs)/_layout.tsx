@@ -2,6 +2,8 @@ import { Tabs } from 'expo-router/tabs';
 import { Text } from 'react-native';
 
 import { colors } from '@/components/ui';
+import { useUserId } from '@/lib/auth';
+import { useUnread, useUnreadWatcher } from '@/lib/unread';
 
 function icon(emoji: string) {
   return ({ focused }: { focused: boolean }) => (
@@ -10,6 +12,8 @@ function icon(emoji: string) {
 }
 
 export default function TabsLayout() {
+  useUnreadWatcher(useUserId());
+  const { total } = useUnread();
   return (
     <Tabs
       screenOptions={{
@@ -25,7 +29,16 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: 'Início', tabBarIcon: icon('🏠') }} />
       <Tabs.Screen name="favoritos" options={{ title: 'Favoritos', tabBarIcon: icon('❤️') }} />
       <Tabs.Screen name="anunciar" options={{ title: 'Anunciar', tabBarIcon: icon('➕') }} />
-      <Tabs.Screen name="conversas" options={{ title: 'Chat', tabBarIcon: icon('💬') }} />
+      <Tabs.Screen
+        name="conversas"
+        options={{
+          title: 'Chat',
+          tabBarIcon: icon('💬'),
+          // Bolinha vermelha com o número de mensagens não lidas
+          tabBarBadge: total > 0 ? (total > 99 ? '99+' : total) : undefined,
+          tabBarBadgeStyle: { backgroundColor: '#E5322D', color: '#fff', fontWeight: '700', fontSize: 11 },
+        }}
+      />
       <Tabs.Screen name="conta" options={{ title: 'Conta', tabBarIcon: icon('👤') }} />
     </Tabs>
   );
