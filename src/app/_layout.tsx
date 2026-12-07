@@ -10,7 +10,7 @@ import { AuthProvider, useAuth } from '@/lib/auth';
 SplashScreen.preventAutoHideAsync();
 
 function RootNavigator() {
-  const { session, loading } = useAuth();
+  const { session, loading, recovery } = useAuth();
 
   useEffect(() => {
     if (!loading) SplashScreen.hideAsync();
@@ -24,6 +24,11 @@ function RootNavigator() {
     localStorage.removeItem('voltar');
     setTimeout(() => router.push(voltar as never), 50);
   }, [session]);
+
+  // Quem chegou pelo link "Esqueci minha senha" vai direto escolher a senha nova
+  useEffect(() => {
+    if (session && recovery) setTimeout(() => router.push('/conta/nova-senha'), 50);
+  }, [session, recovery]);
 
   if (loading) return null;
 
@@ -60,6 +65,7 @@ function RootNavigator() {
           <Stack.Screen name="conta/como-funciona" options={{ title: 'Como funciona' }} />
           <Stack.Screen name="conta/privacidade" options={{ title: 'Privacidade' }} />
           <Stack.Screen name="conta/termos" options={{ title: 'Termos de uso' }} />
+          <Stack.Screen name="conta/nova-senha" options={{ title: 'Senha nova' }} />
         </Stack.Protected>
 
         {/* Link de anúncio abre para qualquer pessoa, mesmo sem conta */}
