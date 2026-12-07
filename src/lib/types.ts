@@ -13,10 +13,11 @@ export type ListingSummary = {
   created_at: string;
   expires_at: string;
   featured_until: string | null;
+  reserved_at?: string | null;
 };
 
 export const LISTING_SUMMARY_FIELDS =
-  'id,title,price,city,neighborhood,photos,status,created_at,expires_at,featured_until';
+  'id,title,price,city,neighborhood,photos,status,created_at,expires_at,featured_until,reserved_at';
 
 /** Planos de destaque e subida (preços do plano do 0800). */
 export const FEATURE_PLANS = [
