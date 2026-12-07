@@ -6,7 +6,7 @@ export default function Ajuda() {
       blocks={[
         {
           title: 'Quanto custa anunciar?',
-          text: 'Publicar é grátis e sem limite. Você só paga se quiser destacar (a partir de R$ 4,90 por 7 dias) ou subir o anúncio para o topo (R$ 0,99).',
+          text: 'Publicar é grátis e sem limite. Você só paga se quiser destacar (a partir de R$ 4,90 por 7 dias, ou R$ 3,92 com Pix, 20% de desconto) ou subir o anúncio para o topo (R$ 0,99).',
         },
         {
           title: 'Quanto tempo o anúncio fica no ar?',
