@@ -3,11 +3,11 @@ import { TextPage } from '@/components/text-page';
 export default function Termos() {
   return (
     <TextPage
-      intro="Versão de testes. Ao usar o 0800 você concorda com estas regras, que serão revisadas antes do lançamento."
+      intro="Versão de testes. Ao usar o Tá Fechado você concorda com estas regras, que serão revisadas antes do lançamento."
       blocks={[
         {
-          title: 'O que é o 0800',
-          text: 'Um espaço para anunciar e encontrar produtos, comida e serviços. A negociação, o pagamento e a entrega são combinados direto entre comprador e vendedor. O 0800 não participa da venda e não garante o negócio.',
+          title: 'O que é o Tá Fechado',
+          text: 'Um espaço para anunciar e encontrar produtos, comida e serviços. A negociação, o pagamento e a entrega são combinados direto entre comprador e vendedor. O Tá Fechado não participa da venda e não garante o negócio.',
         },
         {
           title: 'Sua conta',

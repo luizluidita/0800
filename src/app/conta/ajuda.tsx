@@ -18,7 +18,7 @@ export default function Ajuda() {
         },
         {
           title: 'Como recebo o pagamento?',
-          text: 'Comprador e vendedor combinam entre si, pelo chat: entrega em mãos e pagamento na hora, em Pix ou dinheiro. O 0800 não cobra nada sobre a venda. Veja o passo a passo em Conta › Como funciona a compra e venda.',
+          text: 'Comprador e vendedor combinam entre si, pelo chat: entrega em mãos e pagamento na hora, em Pix ou dinheiro. O Tá Fechado não cobra nada sobre a venda. Veja o passo a passo em Conta › Como funciona a compra e venda.',
         },
         {
           title: 'Como funcionam as avaliações?',

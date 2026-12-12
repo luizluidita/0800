@@ -1,4 +1,4 @@
-// 0800: pagamento do Destacar e do Subir com o Mercado Pago (API de Orders).
+// Tá Fechado: pagamento do Destacar e do Subir com o Mercado Pago (API de Orders).
 //
 // Faz três coisas:
 //  1. { acao: "criar", listing_id, modo: "destacar" | "subir", dias } -> cria o Pix e devolve QR + copia e cola
@@ -194,7 +194,7 @@ async function handleCreate(user: any, body: any) {
       total_amount: value,
       external_reference: pay.id,
       processing_mode: 'automatic',
-      description: kind === 'subir' ? '0800 - Subir anuncio' : `0800 - Destaque ${days} dias`,
+      description: kind === 'subir' ? 'Ta Fechado - Subir anuncio' : `Ta Fechado - Destaque ${days} dias`,
       transactions: {
         payments: [{ amount: value, payment_method: { id: 'pix', type: 'bank_transfer' }, expiration_time: 'PT1H' }],
       },
@@ -269,7 +269,7 @@ async function handleCard(user: any, body: any) {
       total_amount: value,
       external_reference: pay.id,
       processing_mode: 'automatic',
-      description: kind === 'subir' ? '0800 - Subir anuncio' : `0800 - Destaque ${days} dias`,
+      description: kind === 'subir' ? 'Ta Fechado - Subir anuncio' : `Ta Fechado - Destaque ${days} dias`,
       transactions: {
         payments: [
           {
@@ -279,7 +279,7 @@ async function handleCard(user: any, body: any) {
               type: body.payment_type === 'debit_card' ? 'debit_card' : 'credit_card',
               token: String(body.token),
               installments: 1,
-              statement_descriptor: '0800',
+              statement_descriptor: 'TAFECHADO',
             },
           },
         ],

@@ -199,14 +199,14 @@ export default function Anuncio() {
       <View style={{ flex: 1, paddingTop: insets.top + 40 }}>
         <Empty>Este anúncio não existe mais.</Empty>
         <View style={{ padding: 16 }}>
-          <Button title="Ver outros anúncios no 0800" variant="outline" onPress={goHome} />
+          <Button title="Ver outros anúncios no Tá Fechado" variant="outline" onPress={goHome} />
         </View>
       </View>
     );
 
   const listing = item;
   const isOwner = listing.user_id === userId;
-  const sellerName = listing.seller?.name || 'Usuário do 0800';
+  const sellerName = listing.seller?.name || 'Usuário do Tá Fechado';
   const sellerSince = listing.seller
     ? new Date(listing.seller.created_at).toLocaleDateString('pt-BR', {
         month: 'long',
@@ -242,7 +242,7 @@ export default function Anuncio() {
 
   async function share() {
     const url = adLink(id);
-    const text = `${listing.title} por ${formatPrice(listing.price)} no 0800`;
+    const text = `${listing.title} por ${formatPrice(listing.price)} no Tá Fechado`;
     if (Platform.OS !== 'web') {
       await Share.share({ message: `${text}\n${url}`, url });
       return;
@@ -430,7 +430,7 @@ export default function Anuncio() {
                 <Text style={styles.sellerName} numberOfLines={1}>
                   {sellerName}
                 </Text>
-                {!!sellerSince && <Text style={styles.meta}>No 0800 desde {sellerSince}</Text>}
+                {!!sellerSince && <Text style={styles.meta}>No Tá Fechado desde {sellerSince}</Text>}
               </View>
               <View style={styles.ratingBox}>
                 {summary?.rating != null && summary.reviews > 0 ? (
@@ -542,7 +542,7 @@ export default function Anuncio() {
                 </View>
 
                 <View style={{ gap: 8 }}>
-                  {!!sellerSince && <Text style={styles.aboutLine}>📅 No 0800 desde {sellerSince}</Text>}
+                  {!!sellerSince && <Text style={styles.aboutLine}>📅 No Tá Fechado desde {sellerSince}</Text>}
                   <Text style={styles.aboutLine}>📍 {listing.seller?.city || listing.city}</Text>
                 </View>
 
@@ -550,7 +550,7 @@ export default function Anuncio() {
 
                 <View style={styles.divider} />
 
-                <Text style={styles.h3}>Histórico no 0800</Text>
+                <Text style={styles.h3}>Histórico no Tá Fechado</Text>
                 <View
                   style={{
                     flexDirection: 'row',
@@ -770,13 +770,13 @@ function stars(rating: number) {
   return '★'.repeat(full) + '☆'.repeat(5 - full);
 }
 
-// Endereço do anúncio para mandar a outras pessoas (ex.: https://luizluidita.github.io/0800/anuncio/abc)
+// Endereço do anúncio para mandar a outras pessoas (ex.: https://tafechado.app/anuncio/abc)
 function adLink(id: string) {
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     const base = window.location.pathname.replace(/\/anuncio\/.*$/, '');
     return `${window.location.origin}${base}/anuncio/${id}`;
   }
-  return `https://luizluidita.github.io/0800/anuncio/${id}`;
+  return `https://tafechado.app/anuncio/${id}`;
 }
 
 function goHome() {

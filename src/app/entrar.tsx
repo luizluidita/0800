@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, colors, Field, isDark } from '@/components/ui';
 import { SUPABASE_URL, supabase } from '@/lib/supabase';
 
-// Endereço desta página (ex.: https://luizluidita.github.io/0800/), para onde o Google e o e-mail de senha voltam
+// Endereço desta página (ex.: https://tafechado.app/), para onde o Google e o e-mail de senha voltam
 function siteUrl() {
   return window.location.origin + window.location.pathname;
 }
@@ -93,7 +93,7 @@ export default function Entrar() {
             {/* Logo em etiqueta azul, como no resto do app */}
             <View style={styles.logoTag}>
               <View style={styles.logoHole} />
-              <Text style={styles.logo}>0800</Text>
+              <Text style={styles.logo}>Tá Fechado</Text>
             </View>
             <Text style={styles.title}>Compre e venda perto de você</Text>
             <Text style={styles.subtitle}>Anunciar é grátis. Sem taxas.</Text>
@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   logoHole: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.bg },
-  logo: { fontSize: 34, fontWeight: '900', color: '#FFFFFF', letterSpacing: 1 },
+  logo: { fontSize: 30, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.3 },
   title: { fontSize: 22, fontWeight: '800', color: colors.text, textAlign: 'center' },
   subtitle: { fontSize: 15, color: colors.muted, textAlign: 'center' },
   actions: { gap: 12 },

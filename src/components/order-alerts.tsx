@@ -64,7 +64,7 @@ export function OrderAlerts({ userId }: { userId: string }) {
       else if (o.status === 'declined' && iAmBuyer) text = `Pedido não aceito: ${title}.`;
       else if (o.status === 'canceled')
         text = iAmBuyer ? `🚫 O vendedor cancelou a reserva de ${title}.` : `🚫 O comprador desistiu de ${title}.`;
-      else if (o.status === 'done') text = `🎉 Negócio concluído: ${title}. Avalie no chat.`;
+      else if (o.status === 'done') text = `🤝 Tá fechado! Negócio concluído: ${title}. Avalie no chat.`;
       else if (
         (iAmBuyer ? o.seller_done_at : o.buyer_done_at) &&
         !(iAmBuyer ? before?.seller_done_at : before?.buyer_done_at)

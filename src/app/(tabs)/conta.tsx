@@ -131,7 +131,7 @@ export default function Conta() {
         />
       </MenuCard>
 
-      <Text style={[styles.muted, { textAlign: 'center', marginTop: 8 }]}>0800 · versão de testes</Text>
+      <Text style={[styles.muted, { textAlign: 'center', marginTop: 8 }]}>Tá Fechado · versão de testes</Text>
     </ScrollView>
   );
 }

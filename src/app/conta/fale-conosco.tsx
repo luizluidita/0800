@@ -13,7 +13,7 @@ const KINDS: { value: Kind; label: string; hint: string }[] = [
   { value: 'pagamento', label: 'Problema com pagamento', hint: 'Ex.: paguei o destaque e o anúncio não subiu.' },
   { value: 'problema', label: 'Algo não funciona', hint: 'Conte o que você tentou fazer e o que aconteceu.' },
   { value: 'reclamacao', label: 'Reclamação', hint: 'Conte o que aconteceu. Vamos ler com atenção.' },
-  { value: 'sugestao', label: 'Sugestão', hint: 'O que deixaria o 0800 melhor para você?' },
+  { value: 'sugestao', label: 'Sugestão', hint: 'O que deixaria o Tá Fechado melhor para você?' },
   { value: 'outro', label: 'Outro assunto', hint: 'Escreva sua mensagem.' },
 ];
 const KIND_LABEL = Object.fromEntries(KINDS.map((k) => [k.value, k.label])) as Record<Kind, string>;
@@ -122,7 +122,7 @@ export default function FaleConosco() {
         </Notice>
       ) : (
         <Text style={styles.intro}>
-          Reclamação, sugestão ou algum problema? Escolha o assunto e escreva. A equipe do 0800 lê todas as mensagens.
+          Reclamação, sugestão ou algum problema? Escolha o assunto e escreva. A equipe do Tá Fechado lê todas as mensagens.
         </Text>
       )}
 
@@ -216,7 +216,7 @@ export default function FaleConosco() {
               <Text style={styles.muted}>{timeAgo(m.created_at)}</Text>
               {!!m.reply && (
                 <View style={styles.reply}>
-                  <Text style={[styles.label, { color: colors.primaryText }]}>Resposta do 0800</Text>
+                  <Text style={[styles.label, { color: colors.primaryText }]}>Resposta do Tá Fechado</Text>
                   <Text style={styles.text}>{m.reply}</Text>
                 </View>
               )}
