@@ -3,7 +3,7 @@ import { TextPage } from '@/components/text-page';
 export default function Privacidade() {
   return (
     <TextPage
-      intro="Versão de testes. Este texto resume como o 0800 trata seus dados e será revisado antes do lançamento."
+      intro="Versão de testes. Este texto resume como o Tá Fechado trata seus dados e será revisado antes do lançamento."
       blocks={[
         {
           title: 'O que guardamos',

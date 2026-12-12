@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "0800",
+    "name": "Tá Fechado",
     "slug": "appvendas",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -22,8 +22,8 @@
     "web": {
       "output": "single",
       "favicon": "./assets/images/favicon.png",
-      "name": "0800",
-      "shortName": "0800",
+      "name": "Tá Fechado",
+      "shortName": "Tá Fechado",
       "themeColor": "#1D5BFF"
     },
     "plugins": [

@@ -36,7 +36,7 @@ function loadSdk(): Promise<void> {
 
 /**
  * Formulário de cartão do próprio Mercado Pago (Card Payment Brick).
- * O número do cartão é digitado num campo do Mercado Pago: o 0800 só recebe um token.
+ * O número do cartão é digitado num campo do Mercado Pago: o Tá Fechado só recebe um token.
  * Só funciona no navegador (o app hoje é web).
  */
 export function CardPayment({

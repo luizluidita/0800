@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text } from 'react-native';
 
 import { Button, colors, Field } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
@@ -22,7 +22,11 @@ export default function Cadastro() {
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
       password,
-      options: { data: { name: name.trim(), city: city.trim() } },
+      options: {
+        data: { name: name.trim(), city: city.trim() },
+        // O link de confirmação do e-mail volta para o mesmo endereço do site (ex.: https://tafechado.app/)
+        emailRedirectTo: Platform.OS === 'web' && typeof window !== 'undefined' ? `${window.location.origin}/` : undefined,
+      },
     });
     setLoading(false);
     if (error) setMessage(`Não deu para criar a conta: ${error.message}`);

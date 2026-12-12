@@ -51,7 +51,7 @@ export default function Perfil() {
   }, [id]);
 
   if (!profile || !items) return <Loading />;
-  const name = profile.name || 'Usuário do 0800';
+  const name = profile.name || 'Usuário do Tá Fechado';
 
   return (
     <FlatList
@@ -68,7 +68,7 @@ export default function Perfil() {
               <Text style={styles.name}>{name}</Text>
               {!!summary && <Text style={styles.muted}>{ratingText(summary)}</Text>}
               <Text style={styles.muted}>
-                {profile.city ? `📍 ${profile.city} · ` : ''}No 0800 desde{' '}
+                {profile.city ? `📍 ${profile.city} · ` : ''}No Tá Fechado desde{' '}
                 {new Date(profile.created_at).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}
               </Text>
             </View>

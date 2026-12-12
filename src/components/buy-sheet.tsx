@@ -56,7 +56,7 @@ export function BuySheet({ visible, verb, title, price, photo, sellerName, busy,
             <Text style={styles.payTitle}>💵 Pagamento na entrega</Text>
             <Text style={styles.payText}>
               Você paga direto para {sellerName}, em mãos (Pix ou dinheiro), só quando receber. Nada é cobrado agora e o
-              0800 não recebe o seu dinheiro.
+              Tá Fechado não recebe o seu dinheiro.
             </Text>
           </View>
 

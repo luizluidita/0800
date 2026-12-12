@@ -18,7 +18,7 @@ function emit(next: Omit<State, 'version'>) {
   showOnDevice(next.total);
 }
 
-// "(2) 0800" na aba do navegador e número no ícone do app instalado
+// "(2) Tá Fechado" na aba do navegador e número no ícone do app instalado
 function showOnDevice(total: number) {
   if (Platform.OS !== 'web' || typeof document === 'undefined') return;
   const base = document.title.replace(/^\(\d+\+?\)\s*/, '');

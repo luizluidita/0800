@@ -19,7 +19,7 @@ export type ListingSummary = {
 export const LISTING_SUMMARY_FIELDS =
   'id,title,price,city,neighborhood,photos,status,created_at,expires_at,featured_until,reserved_at';
 
-/** Planos de destaque e subida (preços do plano do 0800). */
+/** Planos de destaque e subida (preços do plano do Tá Fechado). */
 export const FEATURE_PLANS = [
   { days: 7, price: 4.9 },
   { days: 15, price: 8.9 },

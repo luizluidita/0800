@@ -24,7 +24,7 @@ export default function Idioma() {
       </MenuCard>
       {tried && (
         <Notice tone="warn">
-          A versão em espanhol está sendo preparada. Por enquanto o 0800 funciona só em português.
+          A versão em espanhol está sendo preparada. Por enquanto o Tá Fechado funciona só em português.
         </Notice>
       )}
     </ScrollView>
