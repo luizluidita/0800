@@ -234,7 +234,7 @@ export default function Destacar() {
         </>
       ) : (
         <>
-          <Notice>À vista, em crédito ou débito. Os dados do cartão vão direto para o Mercado Pago; o 0800 não vê nem guarda.</Notice>
+          <Notice>À vista, em crédito ou débito. Os dados do cartão vão direto para o Mercado Pago; o Tá Fechado não vê nem guarda.</Notice>
           <CardPayment amount={price} email={email} onPay={payCard} />
         </>
       )}

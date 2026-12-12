@@ -76,7 +76,7 @@ export function OrderPanel({ conversationId, userId, otherName, refreshKey, onCh
   if (closed) {
     const text =
       o.status === 'done'
-        ? '🎉 Negócio concluído'
+        ? '🤝 Tá fechado! Negócio concluído'
         : o.status === 'declined'
           ? iAmBuyer
             ? 'Pedido não aceito pelo vendedor'
@@ -147,7 +147,7 @@ export function OrderPanel({ conversationId, userId, otherName, refreshKey, onCh
       )}
       {isOpen && (
         <>
-          <Text style={styles.pay}>💵 Pagamento na entrega, em mãos (Pix ou dinheiro). Nada é pago pelo 0800.</Text>
+          <Text style={styles.pay}>💵 Pagamento na entrega, em mãos (Pix ou dinheiro). Nada é pago pelo Tá Fechado.</Text>
           <Pressable onPress={() => setMeetingOpen(true)} style={styles.meet} accessibilityRole="button">
             <Text style={[styles.meetText, !meet && { color: colors.warn }]} numberOfLines={2}>
               📍 {meet || 'Falta combinar local, dia e horário'}
@@ -223,7 +223,7 @@ export function OrderPanel({ conversationId, userId, otherName, refreshKey, onCh
               : ['Comprador não apareceu', 'Não deu para combinar', 'Vendi para outra pessoa']
             : undefined
         }
-        okLabel={confirm === 'done' ? 'Sim, foi feito' : confirm === 'decline' ? 'Recusar' : 'Sim, cancelar'}
+        okLabel={confirm === 'done' ? 'Sim, tá fechado!' : confirm === 'decline' ? 'Recusar' : 'Sim, cancelar'}
         danger={confirm !== 'done'}
         busy={!!busy}
         onClose={() => setConfirm(null)}

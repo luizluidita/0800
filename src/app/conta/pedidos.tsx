@@ -88,7 +88,7 @@ export default function Pedidos() {
         </View>
       }
       renderItem={({ item }) => {
-        const other = (tab === 'compras' ? item.seller?.name : item.buyer?.name) || 'Usuário do 0800';
+        const other = (tab === 'compras' ? item.seller?.name : item.buyer?.name) || 'Usuário do Tá Fechado';
         const cover = photoUrl(item.listing?.photos[0]);
         const meet = item.status === 'accepted' || item.status === 'pending' ? meetingText(item) : '';
         const open = item.status === 'pending' || item.status === 'accepted';

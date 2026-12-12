@@ -1,7 +1,8 @@
 name: Publicar no GitHub Pages
 
 # A cada envio para a main, gera a versão web e coloca na branch gh-pages,
-# que o GitHub publica em https://<usuario>.github.io/<repositorio>/
+# que o GitHub publica no domínio próprio https://tafechado.app (arquivo CNAME).
+# O endereço antigo https://luizluidita.github.io/0800/ leva sozinho ao novo.
 
 on:
   push:
@@ -25,14 +26,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Ajustar caminho do site
-        run: |
-          node -e "const a=require('./app.json');a.expo.experiments.baseUrl='/${{ github.event.repository.name }}';require('fs').writeFileSync('app.json',JSON.stringify(a,null,2))"
       # Endereço e chave pública do Supabase vêm do arquivo .env.production
       - name: Gerar versão web
         run: |
           npx expo export -p web
-          node scripts/pwa.js /${{ github.event.repository.name }}
+          node scripts/pwa.js "" tafechado.app
       - name: Enviar para a branch gh-pages
         run: |
           cd dist

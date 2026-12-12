@@ -11,7 +11,7 @@ type Prefs = { notify_messages: boolean; notify_searches: boolean; notify_tips: 
 const ROWS: { key: keyof Prefs; label: string; hint: string }[] = [
   { key: 'notify_messages', label: 'Mensagens no chat', hint: 'Quando alguém te escrever sobre um anúncio' },
   { key: 'notify_searches', label: 'Buscas salvas', hint: 'Quando aparecer anúncio novo numa busca com alerta' },
-  { key: 'notify_tips', label: 'Dicas e novidades', hint: 'Novidades do 0800 e dicas para vender mais' },
+  { key: 'notify_tips', label: 'Dicas e novidades', hint: 'Novidades do Tá Fechado e dicas para vender mais' },
 ];
 
 export default function Notificacoes() {
