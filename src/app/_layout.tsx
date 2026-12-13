@@ -2,8 +2,11 @@ import { router, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { View } from 'react-native';
 
+import { InstallBanner } from '@/components/install-banner';
 import { OrderAlerts } from '@/components/order-alerts';
+import { PushPrompt } from '@/components/push-prompt';
 import { colors, isDark } from '@/components/ui';
 import { AuthProvider, useAuth } from '@/lib/auth';
 
@@ -33,7 +36,9 @@ function RootNavigator() {
   if (loading) return null;
 
   return (
-    <>
+    <View style={{ flex: 1 }}>
+      {/* No site pelo celular: "Baixe o app" ou "O app já está neste aparelho" */}
+      <InstallBanner />
       <Stack
         screenOptions={{
           headerTintColor: colors.primaryText,
@@ -78,7 +83,9 @@ function RootNavigator() {
       </Stack>
       {/* Aviso no topo quando um pedido de compra muda */}
       {!!session && <OrderAlerts userId={session.user.id} />}
-    </>
+      {/* No app instalado: pede para ligar os avisos no celular */}
+      {!!session && <PushPrompt userId={session.user.id} />}
+    </View>
   );
 }
 
