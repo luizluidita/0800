@@ -52,5 +52,7 @@ export const PHOTO_BUCKET = 'listing-photos';
 
 export function photoUrl(path?: string | null): string | undefined {
   if (!path) return undefined;
+  // Fotos dos anúncios iniciais ficam no próprio site (endereço completo), não no Supabase
+  if (/^https?:\/\//.test(path)) return path;
   return supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
 }

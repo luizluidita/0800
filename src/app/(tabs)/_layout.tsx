@@ -2,6 +2,7 @@ import { Tabs } from 'expo-router/tabs';
 import { Text } from 'react-native';
 
 import { colors } from '@/components/ui';
+import { useAdmin, useAdminWatcher } from '@/lib/admin';
 import { useUserId } from '@/lib/auth';
 import { useUnread, useUnreadWatcher } from '@/lib/unread';
 
@@ -12,8 +13,12 @@ function icon(emoji: string) {
 }
 
 export default function TabsLayout() {
-  useUnreadWatcher(useUserId());
-  const { total } = useUnread();
+  const userId = useUserId();
+  useUnreadWatcher(userId);
+  useAdminWatcher(userId);
+  const own = useUnread().total;
+  // Para o administrador, a bolinha do Chat também conta as mensagens novas das contas iniciais
+  const total = own + useAdmin().unread;
   return (
     <Tabs
       screenOptions={{

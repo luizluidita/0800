@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, Empty, Loading } from '@/components/ui';
+import { useAdmin } from '@/lib/admin';
 import { useUserId } from '@/lib/auth';
 import { timeAgo } from '@/lib/format';
 import { OPEN_STATUSES, ORDER_LABEL, type OrderStatus } from '@/lib/orders';
@@ -27,6 +28,7 @@ export default function Conversas() {
   const [orders, setOrders] = useState<Record<string, OrderStatus>>({});
 
   const { byConversation, total } = useUnread();
+  const admin = useAdmin();
   const focused = useRef(false);
 
   const load = useCallback(async () => {
@@ -89,6 +91,24 @@ export default function Conversas() {
     <FlatList
       data={rows}
       keyExtractor={(r) => r.id}
+      ListHeaderComponent={
+        admin.isAdmin ? (
+          // Só o administrador vê: conversas das contas dos anúncios iniciais
+          <Pressable style={[styles.row, styles.adminRow]} onPress={() => router.push('/admin')}>
+            <Text style={{ fontSize: 26 }}>📥</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.name, admin.unread > 0 && styles.bold]}>Contas iniciais</Text>
+              <Text style={styles.sub}>Responder como os vendedores dos anúncios iniciais</Text>
+            </View>
+            {admin.unread > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{admin.unread > 99 ? '99+' : admin.unread}</Text>
+              </View>
+            )}
+            <Text style={{ color: colors.muted, fontSize: 18 }}>›</Text>
+          </Pressable>
+        ) : undefined
+      }
       ListEmptyComponent={<Empty>Suas conversas com compradores e vendedores aparecem aqui.</Empty>}
       renderItem={({ item }) => {
         const iAmBuyer = item.buyer_id === userId;
@@ -143,6 +163,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
+  adminRow: { backgroundColor: colors.primarySoft },
   thumb: { width: 48, height: 48, borderRadius: 8, backgroundColor: colors.border },
   name: { fontSize: 16, fontWeight: '600', color: colors.text },
   sub: { fontSize: 13, color: colors.muted },

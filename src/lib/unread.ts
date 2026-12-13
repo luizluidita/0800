@@ -11,6 +11,14 @@ let state: State = { total: 0, byConversation: {}, version: 0 };
 const listeners = new Set<() => void>();
 let currentUser: string | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
+// Mensagens novas nas contas iniciais (só para o administrador): entram no título e no ícone do app
+let extra = 0;
+
+export function setExtraUnread(n: number) {
+  if (n === extra) return;
+  extra = n;
+  showOnDevice(state.total);
+}
 
 function emit(next: Omit<State, 'version'>) {
   state = { ...next, version: state.version + 1 };
@@ -19,7 +27,8 @@ function emit(next: Omit<State, 'version'>) {
 }
 
 // "(2) Tá Fechado" na aba do navegador e número no ícone do app instalado
-function showOnDevice(total: number) {
+function showOnDevice(ownTotal: number) {
+  const total = ownTotal + extra;
   if (Platform.OS !== 'web' || typeof document === 'undefined') return;
   const base = document.title.replace(/^\(\d+\+?\)\s*/, '');
   document.title = total > 0 ? `(${total > 99 ? '99+' : total}) ${base}` : base;
