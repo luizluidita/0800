@@ -3,7 +3,7 @@ import { TextPage } from '@/components/text-page';
 export default function Termos() {
   return (
     <TextPage
-      intro="Versão de testes. Ao usar o Tá Fechado você concorda com estas regras, que serão revisadas antes do lançamento."
+      intro="Ao usar o Tá Fechado você concorda com estas regras."
       blocks={[
         {
           title: 'O que é o Tá Fechado',

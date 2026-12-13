@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button, colors, Field, Loading } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
+import { signOut } from '@/lib/pwa';
 import { supabase } from '@/lib/supabase';
 
 export default function MinhaConta() {
@@ -79,7 +80,7 @@ export default function MinhaConta() {
         placeholder="Só aparece se você colocar no anúncio"
       />
       <Button title={msg || 'Salvar'} onPress={save} loading={saving} />
-      <Button title="Sair da conta" variant="outline" onPress={() => supabase.auth.signOut()} />
+      <Button title="Sair da conta" variant="outline" onPress={signOut} />
 
       <View style={[styles.box, { marginTop: 20 }]}>
         <Text style={[styles.value, { color: colors.danger }]}>Excluir conta</Text>
