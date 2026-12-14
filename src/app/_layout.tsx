@@ -17,7 +17,11 @@ function RootNavigator() {
   const { session, loading, recovery } = useAuth();
 
   useEffect(() => {
-    if (!loading) SplashScreen.hideAsync();
+    if (!loading) {
+      SplashScreen.hideAsync();
+      // No site/app instalado: some a tela de abertura animada (criada em scripts/pwa.js)
+      if (typeof window !== 'undefined') (window as { __tfSplashHide?: () => void }).__tfSplashHide?.();
+    }
   }, [loading]);
 
   // Quem abriu um link de anúncio sem estar na conta volta para ele depois de entrar
