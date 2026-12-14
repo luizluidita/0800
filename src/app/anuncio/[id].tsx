@@ -55,7 +55,8 @@ export default function Anuncio() {
   const userId = useUserId();
   const insets = useSafeAreaInsets();
   const width = Math.min(useWindowDimensions().width, MAX_WIDTH);
-  const photoHeight = Math.round(width * 0.8);
+  // Área da foto 4:3; a foto aparece inteira (sem cortar), com fundo liso nas sobras
+  const photoHeight = Math.round(width * 0.75);
 
   const [item, setItem] = useState<Listing | null | undefined>(undefined);
   const [summary, setSummary] = useState<ProfileSummary | null>(null);
@@ -373,12 +374,8 @@ export default function Anuncio() {
                   <Image
                     key={p}
                     source={{ uri: photoUrl(p) }}
-                    style={{
-                      width,
-                      height: photoHeight,
-                      backgroundColor: colors.border,
-                    }}
-                    contentFit="cover"
+                    style={{ width, height: photoHeight, backgroundColor: colors.card }}
+                    contentFit="contain"
                   />
                 ))}
               </ScrollView>
@@ -396,7 +393,7 @@ export default function Anuncio() {
 
           <View style={styles.body}>
             {/* Preço, título e anunciante */}
-            <PriceTag size={24}>{formatPrice(listing.price)}</PriceTag>
+            <PriceTag size={21}>{formatPrice(listing.price)}</PriceTag>
             <Text style={styles.title}>{listing.title}</Text>
             <Text style={styles.meta}>📍 {[listing.neighborhood, listing.city].filter(Boolean).join(', ')}</Text>
             {!unavailable && !!listing.reserved_at && (
@@ -723,7 +720,7 @@ function RoundButton({
       accessibilityLabel={label}
       style={({ pressed }) => [
         styles.round,
-        solid ? { backgroundColor: 'transparent' } : { backgroundColor: 'rgba(11,27,51,0.45)' },
+        solid ? { backgroundColor: 'transparent' } : { backgroundColor: 'rgba(11,27,51,0.72)' },
         pressed && { opacity: 0.6 },
       ]}>
       {children}
@@ -804,10 +801,10 @@ const styles = StyleSheet.create({
   },
   body: { paddingHorizontal: 16, paddingTop: 16, gap: 10 },
   title: {
-    fontSize: 22,
-    fontWeight: '800',
+    fontSize: 19,
+    fontWeight: '700',
     color: colors.text,
-    lineHeight: 28,
+    lineHeight: 25,
   },
   meta: { fontSize: 13, color: colors.muted, lineHeight: 18 },
   unavailable: {
@@ -844,7 +841,7 @@ const styles = StyleSheet.create({
   ratingText: { fontSize: 16, fontWeight: '800', color: colors.text },
   star: { color: '#F5A623' },
   section: { gap: 10, marginTop: 14 },
-  h2: { fontSize: 20, fontWeight: '800', color: colors.text },
+  h2: { fontSize: 18, fontWeight: '800', color: colors.text },
   h3: { fontSize: 16, fontWeight: '800', color: colors.text },
   desc: { fontSize: 15, color: colors.text, lineHeight: 22 },
   link: { color: colors.primaryText, fontWeight: '700', fontSize: 15 },
