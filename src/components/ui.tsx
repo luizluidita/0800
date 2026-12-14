@@ -117,8 +117,8 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
 /** Preço em forma de etiqueta amarela com furinho. */
 export function PriceTag({ children, size = 15, style }: { children: ReactNode; size?: number; style?: ViewStyle }) {
   return (
-    <View style={[styles.tag, style]}>
-      <View style={styles.tagHole} />
+    <View style={[styles.tag, size < 18 && styles.tagSmall, style]}>
+      <View style={[styles.tagHole, size < 18 && { width: 5, height: 5 }]} />
       <Text style={{ color: colors.tagText, fontSize: size, fontWeight: '900' }}>{children}</Text>
     </View>
   );
@@ -239,6 +239,8 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 14,
     borderBottomLeftRadius: 14,
   },
+  // Etiqueta menor nos cartões (proporção mais leve, como nos apps de anúncios)
+  tagSmall: { gap: 6, paddingLeft: 8, paddingRight: 9, paddingVertical: 2 },
   tagHole: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.card },
   sectionTitle: {
     fontSize: 13,

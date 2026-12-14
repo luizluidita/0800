@@ -196,7 +196,7 @@ export default function Inicio() {
               style={({ pressed }) => [styles.shortcut, pressed && { opacity: 0.7 }]}>
               <View style={styles.shapes}>
                 <View style={[styles.shape, { backgroundColor: colors.chip, borderRadius: 4 }]} />
-                <View style={[styles.shape, { backgroundColor: colors.primary, borderRadius: 9 }]} />
+                <View style={[styles.shape, { backgroundColor: colors.primary, borderRadius: 4.5 }]} />
                 <View style={[styles.shape, { backgroundColor: colors.tag, borderRadius: 3, transform: [{ rotate: '45deg' }, { scale: 0.85 }] }]} />
                 <View style={[styles.shape, { backgroundColor: colors.chip, borderRadius: 4 }]} />
               </View>
@@ -314,10 +314,12 @@ const styles = StyleSheet.create({
   },
   cats: { gap: 8, paddingHorizontal: 16 },
   shortcuts: { gap: 10, paddingHorizontal: 16 },
+  // Atalho compacto em forma de pílula (antes era um quadrado grande sozinho)
   shortcut: {
-    width: 104,
-    height: 96,
-    borderRadius: 16,
+    flexDirection: 'row',
+    height: 42,
+    paddingHorizontal: 14,
+    borderRadius: 21,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.card,
@@ -325,8 +327,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
-  shapes: { width: 40, height: 40, flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  shape: { width: 18, height: 18 },
+  shapes: { width: 20, height: 20, flexDirection: 'row', flexWrap: 'wrap', gap: 2 },
+  shape: { width: 9, height: 9 },
   shortcutText: { color: colors.text, fontWeight: '700', fontSize: 14 },
   saveRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16 },
   saveBtn: {

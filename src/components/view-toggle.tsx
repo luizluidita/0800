@@ -76,6 +76,6 @@ const styles = StyleSheet.create({
 /** Propriedades da FlatList para cada modo (a lista é recriada ao trocar de modo). */
 export function listProps(mode: ViewMode) {
   return mode === 'grade'
-    ? ({ key: 'grade', numColumns: 2, columnWrapperStyle: { gap: 10, paddingHorizontal: 12, marginBottom: 10 } } as const)
+    ? ({ key: 'grade', numColumns: 2, columnWrapperStyle: { gap: 14, paddingHorizontal: 16, marginBottom: 20 } } as const)
     : ({ key: 'lista', numColumns: 1 } as const);
 }
