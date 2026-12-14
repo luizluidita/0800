@@ -182,7 +182,7 @@ export default function SeedChat() {
             );
           }}
         />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quick} keyboardShouldPersistTaps="handled">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.quick} keyboardShouldPersistTaps="handled">
           {QUICK.map((q) => (
             <Pressable key={q} style={styles.chip} onPress={() => send(q)}>
               <Text style={styles.chipText}>{q}</Text>
@@ -245,7 +245,7 @@ const styles = StyleSheet.create({
   orderLabel: { fontSize: 10, fontWeight: '900', color: colors.warn, letterSpacing: 0.5, marginBottom: 3 },
   time: { fontSize: 10, alignSelf: 'flex-end', marginTop: 4 },
   quick: { gap: 8, paddingHorizontal: 8, paddingVertical: 8 },
-  chip: { backgroundColor: colors.primarySoft, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 },
+  chip: { alignSelf: 'center', backgroundColor: colors.primarySoft, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 },
   chipText: { color: colors.primaryText, fontWeight: '700', fontSize: 13 },
   inputRow: { flexDirection: 'row', gap: 8, padding: 8, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.card },
   input: {

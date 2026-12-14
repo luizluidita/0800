@@ -10,29 +10,29 @@ const css = `
 @font-face{font-family:PopX;src:url(${f64('Poppins-ExtraBold.ttf')})}
 @font-face{font-family:PopS;src:url(${f64('Poppins-SemiBold.ttf')})}
 *{margin:0;box-sizing:border-box}
-body{width:900px;height:900px;overflow:hidden}
-.c{position:relative;width:900px;height:900px;padding:70px 70px 60px;display:flex;flex-direction:column;color:#fff;font-family:PopS;overflow:hidden}
+body{width:1000px;height:800px;overflow:hidden}
+.c{position:relative;width:1000px;height:800px;padding:52px 120px 46px;display:flex;flex-direction:column;color:#fff;font-family:PopS;overflow:hidden}
 .blob{position:absolute;border-radius:50%;opacity:.13}
-.emo{font-size:120px;line-height:1;font-family:'Noto Color Emoji'}
-h1{font-family:Baloo;font-weight:800;font-size:92px;line-height:.98;margin-top:26px;letter-spacing:-1px}
-ul{list-style:none;margin-top:30px;display:flex;flex-direction:column;gap:14px}
-li{font-size:34px;display:flex;align-items:center;gap:18px}
+.emo{font-size:96px;line-height:1;font-family:'Noto Color Emoji'}
+h1{font-family:Baloo;font-weight:800;font-size:80px;line-height:.98;margin-top:18px;letter-spacing:-1px}
+ul{list-style:none;margin-top:22px;display:flex;flex-direction:column;gap:10px}
+li{font-size:30px;display:flex;align-items:center;gap:18px}
 li:before{content:'';width:16px;height:16px;border-radius:50%;flex:none}
 .bottom{margin-top:auto;display:flex;align-items:flex-end;justify-content:space-between;gap:20px}
 .tag{border-radius:22px;padding:18px 30px 14px;color:#0B1B33;transform:rotate(-3deg)}
 .tag small{display:block;font-family:PopS;font-size:24px;opacity:.85}
-.tag b{font-family:PopX;font-size:72px;line-height:1;white-space:nowrap}
-.who{text-align:right;max-width:420px;font-size:26px;opacity:.9;line-height:1.35}
+.tag b{font-family:PopX;font-size:62px;line-height:1;white-space:nowrap}
+.who{text-align:right;max-width:330px;font-size:26px;opacity:.9;line-height:1.35}
 .who b{font-family:PopX;font-size:34px;display:block;opacity:1}
 `;
 (async () => {
   const b = await chromium.launch();
-  const p = await b.newPage({ viewport: { width: 900, height: 900 } });
+  const p = await b.newPage({ viewport: { width: 1000, height: 800 } });
   for (const it of items) {
     if (only && !only.includes(it.n)) continue;
     const html = `<html><head><style>${css}</style></head><body><div class="c" style="background:${it.bg}">
-      <div class="blob" style="width:620px;height:620px;right:-220px;top:-240px;background:${it.acc}"></div>
-      <div class="blob" style="width:300px;height:300px;left:-120px;bottom:180px;background:${it.acc}"></div>
+      <div class="blob" style="width:620px;height:620px;right:-120px;top:-260px;background:${it.acc}"></div>
+      <div class="blob" style="width:300px;height:300px;left:-20px;bottom:160px;background:${it.acc}"></div>
       <div class="emo">${it.emo}</div>
       <h1>${it.head}</h1>
       <ul>${it.bul.map((x) => `<li><span style="display:none"></span>${x}</li>`).join('')}</ul>
