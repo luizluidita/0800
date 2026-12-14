@@ -1,9 +1,11 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { colors, Loading, MenuCard, Notice, OptionRow } from '@/components/ui';
+import { InstallSteps } from '@/components/install-banner';
 import { useUserId } from '@/lib/auth';
+import { enablePush, isIOS, pushState, type PushState } from '@/lib/pwa';
 import { supabase } from '@/lib/supabase';
 
 type Prefs = { notify_messages: boolean; notify_searches: boolean; notify_tips: boolean };
@@ -18,6 +20,8 @@ export default function Notificacoes() {
   const userId = useUserId();
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [error, setError] = useState('');
+  const [device, setDevice] = useState<PushState>(pushState());
+  const [busy, setBusy] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -60,10 +64,55 @@ export default function Notificacoes() {
         ))}
       </MenuCard>
       {!!error && <Text style={{ color: colors.danger }}>{error}</Text>}
-      <Notice>
-        Por enquanto os avisos aparecem dentro do app (no Chat e em Buscas salvas). Os avisos na tela do celular chegam em
-        breve e vão seguir estas escolhas.
-      </Notice>
+      <DeviceCard
+        state={device}
+        busy={busy}
+        onEnable={async () => {
+          if (!userId) return;
+          setBusy(true);
+          setDevice(await enablePush(userId));
+          setBusy(false);
+        }}
+      />
     </ScrollView>
   );
+}
+
+/** Situação dos avisos neste celular (a permissão é do aparelho, não da conta). */
+function DeviceCard({ state, busy, onEnable }: { state: PushState; busy: boolean; onEnable: () => void }) {
+  if (state === 'granted')
+    return <Notice tone="ok">Avisos ligados neste aparelho. As escolhas acima valem para todos os seus aparelhos.</Notice>;
+  if (state === 'default')
+    return (
+      <View style={{ backgroundColor: colors.primarySoft, borderRadius: 14, padding: 14, gap: 12 }}>
+        <Text style={{ color: colors.text, fontSize: 14, lineHeight: 20 }}>
+          Os avisos ainda estão desligados neste aparelho. Ligue para saber na hora quando chegar mensagem.
+        </Text>
+        <Pressable
+          onPress={onEnable}
+          disabled={busy}
+          style={{ backgroundColor: colors.primary, borderRadius: 999, paddingVertical: 12, alignItems: 'center' }}>
+          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15 }}>{busy ? 'Ativando…' : 'Ativar avisos'}</Text>
+        </Pressable>
+      </View>
+    );
+  if (state === 'denied')
+    return (
+      <Notice tone="warn">
+        Os avisos estão bloqueados neste aparelho. Para liberar:{' '}
+        {isIOS
+          ? 'Ajustes do iPhone › Notificações › Tá Fechado › Permitir Notificações.'
+          : 'segure o ícone do Tá Fechado › Informações do app › Notificações › Permitir.'}
+      </Notice>
+    );
+  if (state === 'needs-install')
+    return (
+      <View style={{ backgroundColor: colors.primarySoft, borderRadius: 14, padding: 14, gap: 12 }}>
+        <Text style={{ color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: '700' }}>
+          No iPhone, os avisos só funcionam com o app instalado na tela de início:
+        </Text>
+        <InstallSteps />
+      </View>
+    );
+  return <Notice>Este navegador não recebe avisos. Os avisos continuam aparecendo dentro do app, no Chat.</Notice>;
 }

@@ -8,6 +8,7 @@ import { countFeatured, getProfileSummary, ratingText, type ProfileSummary } fro
 import { useAdmin } from '@/lib/admin';
 import { useAuth } from '@/lib/auth';
 import { getLangPref, getThemePref, LANG_LABEL, THEME_LABEL } from '@/lib/prefs';
+import { signOut } from '@/lib/pwa';
 import { supabase } from '@/lib/supabase';
 import { isExpired, LISTING_SUMMARY_FIELDS, type ListingSummary } from '@/lib/types';
 
@@ -143,11 +144,11 @@ export default function Conta() {
         <MenuRow
           label={confirmExit ? 'Toque de novo para sair da conta' : 'Sair'}
           danger
-          onPress={() => (confirmExit ? supabase.auth.signOut() : setConfirmExit(true))}
+          onPress={() => (confirmExit ? signOut() : setConfirmExit(true))}
         />
       </MenuCard>
 
-      <Text style={[styles.muted, { textAlign: 'center', marginTop: 8 }]}>Tá Fechado · versão de testes</Text>
+      <Text style={[styles.muted, { textAlign: 'center', marginTop: 8 }]}>Tá Fechado · versão 1.0</Text>
     </ScrollView>
   );
 }

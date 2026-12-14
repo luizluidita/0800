@@ -13,8 +13,18 @@ const head = `
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Tá Fechado" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="application-name" content="Tá Fechado" />
     <link rel="apple-touch-icon" href="${base}/apple-touch-icon.png" />
-    <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('${base}/sw.js');</script>
+    <script>
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('${base}/sw.js');
+      // Android/Chrome: guarda o pedido "Instalar app" para o botão Instalar da faixa do topo
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__tfInstall = e;
+        window.dispatchEvent(new Event('tf-install-ready'));
+      });
+    </script>
   </head>`;
 html = html.replace('<html lang="en">', '<html lang="pt-BR">').replace('</head>', head);
 fs.writeFileSync(file, html);

@@ -27,5 +27,50 @@
       "purpose": "maskable"
     }
   ],
-  "id": "/"
+  "id": "/",
+  "display_override": [
+    "standalone"
+  ],
+  "categories": [
+    "shopping",
+    "lifestyle"
+  ],
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://tafechado.app/manifest.json"
+    }
+  ],
+  "prefer_related_applications": false,
+  "launch_handler": {
+    "client_mode": [
+      "navigate-existing",
+      "auto"
+    ]
+  },
+  "handle_links": "preferred",
+  "shortcuts": [
+    {
+      "name": "Anunciar",
+      "short_name": "Anunciar",
+      "url": "/anunciar",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Chat",
+      "short_name": "Chat",
+      "url": "/conversas",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ]
 }
