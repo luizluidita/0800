@@ -6,6 +6,7 @@ import { CategoriesSheet } from '@/components/categories-sheet';
 import { HomeBanners } from '@/components/home-banners';
 import { ListingCard } from '@/components/listing-card';
 import { Chip, colors, Empty, Loading } from '@/components/ui';
+import { listProps, useViewMode, ViewToggle } from '@/components/view-toggle';
 import { useUserId } from '@/lib/auth';
 import { GROUPS, groupIds, type GroupKey } from '@/lib/category-groups';
 import { parsePrice } from '@/lib/format';
@@ -23,6 +24,7 @@ const SORTS: { key: Sort; label: string }[] = [
 type Params = { q?: string; cat?: string; cidade?: string; min?: string; max?: string };
 
 export default function Inicio() {
+  const mode = useViewMode();
   const userId = useUserId();
   const params = useLocalSearchParams<Params>();
   const [saved, setSaved] = useState('');
@@ -242,6 +244,7 @@ export default function Inicio() {
         </View>
       )}
       {!!error && <Text style={{ color: colors.danger, paddingHorizontal: 16 }}>Erro: {error}</Text>}
+      {items.length > 0 && <ViewToggle count={filtering ? items.length : undefined} />}
     </View>
   );
 
@@ -250,9 +253,10 @@ export default function Inicio() {
   return (
     <>
     <FlatList
+      {...listProps(mode)}
       data={items}
       keyExtractor={(i) => i.id}
-      renderItem={({ item }) => <ListingCard item={item} />}
+      renderItem={({ item }) => <ListingCard item={item} mode={mode} />}
       ListHeaderComponent={header}
       ListEmptyComponent={
         filtering ? (

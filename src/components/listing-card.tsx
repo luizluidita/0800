@@ -4,13 +4,15 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { formatPrice, timeAgo } from '@/lib/format';
 import { photoUrl } from '@/lib/supabase';
+import type { ViewMode } from '@/lib/prefs';
 import { isExpired, isFeatured, type ListingSummary } from '@/lib/types';
 
 import { colors, PriceTag } from './ui';
 
 const STATUS_LABEL = { active: '', paused: 'Pausado', sold: 'Vendido' } as const;
 
-export function ListingCard({ item }: { item: ListingSummary }) {
+export function ListingCard({ item, mode = 'lista' }: { item: ListingSummary; mode?: ViewMode }) {
+  const grid = mode === 'grade';
   const cover = photoUrl(item.photos[0]);
   // Ex.: nos Favoritos, um anúncio que já foi vendido, pausado ou venceu
   const badge =
@@ -18,23 +20,26 @@ export function ListingCard({ item }: { item: ListingSummary }) {
   return (
     <Pressable
       onPress={() => router.push(`/anuncio/${item.id}`)}
-      style={({ pressed }) => [styles.card, pressed && { opacity: 0.8 }]}>
+      style={({ pressed }) => [styles.card, grid && styles.cardGrid, pressed && { opacity: 0.8 }]}>
       {cover ? (
-        <Image source={{ uri: cover }} style={styles.photo} contentFit="cover" transition={150} />
+        <Image source={{ uri: cover }} style={grid ? styles.photoGrid : styles.photo} contentFit="cover" transition={150} />
       ) : (
-        <View style={[styles.photo, styles.noPhoto]}>
+        <View style={[grid ? styles.photoGrid : styles.photo, styles.noPhoto]}>
           <Text style={{ fontSize: 28 }}>📷</Text>
         </View>
       )}
-      <View style={styles.info}>
+      <View style={[styles.info, grid && styles.infoGrid]}>
         {!badge && isFeatured(item) && <Text style={styles.featured}>Destaque</Text>}
-        <Text numberOfLines={2} style={styles.title}>
+        <Text numberOfLines={2} style={[styles.title, grid && { fontSize: 14 }]}>
           {item.title}
         </Text>
-        <PriceTag>{formatPrice(item.price)}</PriceTag>
+        <PriceTag size={grid ? 15 : 16}>{formatPrice(item.price)}</PriceTag>
         <Text style={styles.meta} numberOfLines={1}>
-          {[item.neighborhood, item.city].filter(Boolean).join(', ')} · {timeAgo(item.created_at)}
+          {grid
+            ? item.neighborhood || item.city
+            : `${item.neighborhood || item.city} · ${timeAgo(item.created_at)}`}
         </Text>
+        {grid && <Text style={styles.meta}>{timeAgo(item.created_at)}</Text>}
         {!!badge && <Text style={styles.badge}>{badge}</Text>}
       </View>
     </Pressable>
@@ -52,9 +57,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  // Grade: dois por linha, foto em cima (a FlatList põe 2 colunas)
+  cardGrid: { flex: 1, flexDirection: 'column', marginHorizontal: 0, marginBottom: 0, maxWidth: '50%' },
   photo: { width: 120, height: 120, backgroundColor: colors.border },
+  photoGrid: { width: '100%', aspectRatio: 5 / 4, backgroundColor: colors.border },
   noPhoto: { alignItems: 'center', justifyContent: 'center' },
   info: { flex: 1, padding: 12, gap: 4 },
+  infoGrid: { padding: 10, gap: 5 },
   title: { fontSize: 15, fontWeight: '600', color: colors.text },
   featured: {
     alignSelf: 'flex-start',
