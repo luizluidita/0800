@@ -5,6 +5,7 @@ import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '@/components/avatar';
 import { ListingCard } from '@/components/listing-card';
 import { colors, Empty, Loading, SectionTitle } from '@/components/ui';
+import { listProps, useViewMode } from '@/components/view-toggle';
 import { getProfileSummary, ratingText, type ProfileSummary } from '@/lib/account';
 import { timeAgo } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -19,6 +20,7 @@ type Review = {
 };
 
 export default function Perfil() {
+  const mode = useViewMode();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [profile, setProfile] = useState<{ name: string; city: string | null; created_at: string } | null>(null);
   const [summary, setSummary] = useState<ProfileSummary | null>(null);
@@ -55,9 +57,10 @@ export default function Perfil() {
 
   return (
     <FlatList
+      {...listProps(mode)}
       data={items}
       keyExtractor={(i) => i.id}
-      renderItem={({ item }) => <ListingCard item={item} />}
+      renderItem={({ item }) => <ListingCard item={item} mode={mode} />}
       contentContainerStyle={{ paddingBottom: 40 }}
       ListHeaderComponent={
         <View style={styles.header}>

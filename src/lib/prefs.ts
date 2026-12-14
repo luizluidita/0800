@@ -67,3 +67,13 @@ export function getRecentListings(): string[] {
 export function addRecentListing(id: string) {
   write(RECENT_KEY, JSON.stringify([id, ...getRecentListings().filter((x) => x !== id)].slice(0, 12)));
 }
+
+/** Como mostrar as listas de anúncios: grade (2 por linha) ou lista (foto ao lado do texto). */
+export type ViewMode = 'grade' | 'lista';
+const VIEW_KEY = '0800-exibicao';
+export function getViewMode(): ViewMode {
+  return read(VIEW_KEY) === 'lista' ? 'lista' : 'grade';
+}
+export function setViewMode(v: ViewMode) {
+  write(VIEW_KEY, v);
+}

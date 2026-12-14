@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
     maxWidth: '88%',
   },
   orderLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '900',
     color: colors.warn,
     letterSpacing: 0.5,
@@ -448,7 +448,7 @@ const styles = StyleSheet.create({
     gap: 4,
     marginTop: 4,
   },
-  time: { fontSize: 10 },
+  time: { fontSize: 11 },
   tick: { fontSize: 14, fontWeight: '700', lineHeight: 16 },
   tickDouble: { letterSpacing: -4, paddingRight: 4 },
   tickSent: { color: 'rgba(255,255,255,0.85)', fontSize: 13 },
