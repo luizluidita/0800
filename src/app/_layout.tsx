@@ -7,6 +7,7 @@ import { View } from 'react-native';
 import { InstallBanner } from '@/components/install-banner';
 import { OrderAlerts } from '@/components/order-alerts';
 import { PushPrompt } from '@/components/push-prompt';
+import { SeedAlert } from '@/components/seed-alert';
 import { colors, isDark } from '@/components/ui';
 import { AuthProvider, useAuth } from '@/lib/auth';
 
@@ -71,6 +72,8 @@ function RootNavigator() {
           <Stack.Screen name="conta/privacidade" options={{ title: 'Privacidade' }} />
           <Stack.Screen name="conta/termos" options={{ title: 'Termos de uso' }} />
           <Stack.Screen name="conta/nova-senha" options={{ title: 'Senha nova' }} />
+          <Stack.Screen name="admin/index" options={{ title: 'Contas iniciais' }} />
+          <Stack.Screen name="admin/[id]" options={{ title: 'Conversa' }} />
         </Stack.Protected>
 
         {/* Link de anúncio abre para qualquer pessoa, mesmo sem conta */}
@@ -85,6 +88,8 @@ function RootNavigator() {
       {!!session && <OrderAlerts userId={session.user.id} />}
       {/* No app instalado: pede para ligar os avisos no celular */}
       {!!session && <PushPrompt userId={session.user.id} />}
+      {/* Só para o administrador: mensagem nova numa conta inicial */}
+      {!!session && <SeedAlert />}
     </View>
   );
 }

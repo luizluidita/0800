@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '@/components/avatar';
 import { colors, MenuCard, MenuRow, SectionTitle } from '@/components/ui';
 import { countFeatured, getProfileSummary, ratingText, type ProfileSummary } from '@/lib/account';
+import { useAdmin } from '@/lib/admin';
 import { useAuth } from '@/lib/auth';
 import { getLangPref, getThemePref, LANG_LABEL, THEME_LABEL } from '@/lib/prefs';
 import { signOut } from '@/lib/pwa';
@@ -20,6 +21,7 @@ export default function Conta() {
   const [summary, setSummary] = useState<ProfileSummary | null>(null);
   const [counts, setCounts] = useState<Counts | null>(null);
   const [confirmExit, setConfirmExit] = useState(false);
+  const admin = useAdmin();
 
   useFocusEffect(
     useCallback(() => {
@@ -112,6 +114,20 @@ export default function Conta() {
           onPress={go('/conta/buscas')}
         />
       </MenuCard>
+
+      {admin.isAdmin && (
+        <>
+          <SectionTitle>ADMINISTRAÇÃO</SectionTitle>
+          <MenuCard>
+            <MenuRow
+              first
+              label="Contas iniciais (chats)"
+              value={admin.unread ? `${admin.unread} ${admin.unread === 1 ? 'nova' : 'novas'}` : ''}
+              onPress={go('/admin')}
+            />
+          </MenuCard>
+        </>
+      )}
 
       <SectionTitle>CONFIGURAÇÕES</SectionTitle>
       <MenuCard>
