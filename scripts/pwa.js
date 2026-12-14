@@ -25,15 +25,26 @@ const head = `
         window.dispatchEvent(new Event('tf-install-ready'));
       });
     </script>
+    <script>
+      // Tema da tela de abertura (antes de desenhar a página, para não piscar)
+      try {
+        var t = localStorage.getItem('0800-tema'), h = document.documentElement.classList;
+        if (t === 'escuro' || (t !== 'claro' && matchMedia('(prefers-color-scheme: dark)').matches)) h.add('tf-dark');
+        if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) h.add('tf-app');
+      } catch (e) {}
+    </script>
   </head>`;
 // Tela de abertura animada: aparece assim que o HTML chega (antes do app carregar),
 // no mesmo lugar do ícone que o celular mostra, e some quando o app fica pronto
 // (o app chama window.__tfSplashHide). A etiqueta balança e brilha, e três bolinhas pulam.
-// Fundo azul em qualquer tema, igual ao background_color do manifest.json: assim a tela
-// que o Android mostra primeiro emenda com esta, sem clarão branco no tema escuro.
+// A primeira tela do app instalado é montada pelo Android com uma cor só (background_color
+// do manifest.json, o azul da marca), que não segue o tema. Por isso, no app instalado, esta
+// tela começa azul e passa suavemente para a cor do tema do celular (claro ou escuro).
 const splash = `
     <style>
-      #tf-splash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#1D5BFF;transition:opacity .35s ease}
+      #tf-splash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#F5F7FC;transition:opacity .35s ease}
+      html.tf-dark #tf-splash{background:#0A111E}
+      html.tf-app #tf-splash{animation:tf-bg .5s ease .2s both}
       #tf-splash.tf-out{opacity:0;pointer-events:none}
       #tf-splash .tf-box{position:relative;width:min(62vw,260px);aspect-ratio:1;border-radius:30%;background:#1D5BFF;animation:tf-in .45s cubic-bezier(.2,.9,.3,1.2) both}
       #tf-splash.tf-out .tf-box{transform:scale(1.08);transition:transform .35s ease}
@@ -41,9 +52,10 @@ const splash = `
       #tf-splash .tf-tag{position:absolute;inset:0;width:100%;height:100%}
       #tf-splash .tf-shine{position:absolute;inset:0;-webkit-mask:url(${base}/splash-tag.png) center/100% 100%;mask:url(${base}/splash-tag.png) center/100% 100%;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.75) 50%,transparent 65%) no-repeat;background-size:250% 100%;animation:tf-shine 2s ease-in-out .3s infinite}
       #tf-splash .tf-dots{display:flex;gap:10px;margin-top:36px;height:12px}
-      #tf-splash .tf-dots i{width:10px;height:10px;border-radius:50%;background:#fff;animation:tf-dot 1s ease-in-out infinite}
+      #tf-splash .tf-dots i{width:10px;height:10px;border-radius:50%;background:#1D5BFF;animation:tf-dot 1s ease-in-out infinite}
       #tf-splash .tf-dots i:nth-child(2){animation-delay:.15s}
       #tf-splash .tf-dots i:nth-child(3){animation-delay:.3s}
+      @keyframes tf-bg{from{background-color:#1D5BFF}}
       @keyframes tf-in{from{transform:scale(.9);opacity:.6}to{transform:scale(1);opacity:1}}
       @keyframes tf-swing{0%{transform:rotate(0)}15%{transform:rotate(-9deg)}32%{transform:rotate(6deg)}50%{transform:rotate(-3.5deg)}66%{transform:rotate(1.5deg)}80%,100%{transform:rotate(0)}}
       @keyframes tf-shine{0%,45%{background-position:120% 0}85%,100%{background-position:-20% 0}}
