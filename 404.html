@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <title>Tá Fechado</title>
+    <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <style id="expo-reset">
+      /* These styles make the body full-height */
+      html,
+      body {
+        height: 100%;
+      }
+      /* These styles disable body scrolling if you are using <ScrollView> */
+      body {
+        overflow: hidden;
+      }
+      /* These styles make the root element full-height */
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+  <meta name="theme-color" content="#1D5BFF">
+<link rel="icon" href="/favicon.ico"/>
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#1D5BFF" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Tá Fechado" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="application-name" content="Tá Fechado" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script>
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+      // Android/Chrome: guarda o pedido "Instalar app" para o botão Instalar da faixa do topo
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__tfInstall = e;
+        window.dispatchEvent(new Event('tf-install-ready'));
+      });
+    </script>
+    <script>
+      // Tema da tela de abertura (antes de desenhar a página, para não piscar)
+      try {
+        var t = localStorage.getItem('0800-tema'), h = document.documentElement.classList;
+        if (t === 'escuro' || (t !== 'claro' && matchMedia('(prefers-color-scheme: dark)').matches)) h.add('tf-dark');
+        if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) h.add('tf-app');
+      } catch (e) {}
+    </script>
+  </head>
+
+  <body>
+    <style>
+      #tf-splash{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#F5F7FC;transition:opacity .35s ease}
+      html.tf-dark #tf-splash{background:#0A111E}
+      html.tf-app #tf-splash{animation:tf-bg .5s ease .2s both}
+      #tf-splash.tf-out{opacity:0;pointer-events:none}
+      #tf-splash .tf-box{position:relative;width:min(62vw,260px);aspect-ratio:1;border-radius:30%;background:#1D5BFF;animation:tf-in .45s cubic-bezier(.2,.9,.3,1.2) both}
+      #tf-splash.tf-out .tf-box{transform:scale(1.08);transition:transform .35s ease}
+      #tf-splash .tf-swing{position:absolute;inset:0;transform-origin:20.5% 53.7%;animation:tf-swing 2s ease-in-out .3s infinite}
+      #tf-splash .tf-tag{position:absolute;inset:0;width:100%;height:100%}
+      #tf-splash .tf-shine{position:absolute;inset:0;-webkit-mask:url(/splash-tag.png) center/100% 100%;mask:url(/splash-tag.png) center/100% 100%;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.75) 50%,transparent 65%) no-repeat;background-size:250% 100%;animation:tf-shine 2s ease-in-out .3s infinite}
+      #tf-splash .tf-dots{display:flex;gap:10px;margin-top:36px;height:12px}
+      #tf-splash .tf-dots i{width:10px;height:10px;border-radius:50%;background:#1D5BFF;animation:tf-dot 1s ease-in-out infinite}
+      #tf-splash .tf-dots i:nth-child(2){animation-delay:.15s}
+      #tf-splash .tf-dots i:nth-child(3){animation-delay:.3s}
+      @keyframes tf-bg{from{background-color:#1D5BFF}}
+      @keyframes tf-in{from{transform:scale(.9);opacity:.6}to{transform:scale(1);opacity:1}}
+      @keyframes tf-swing{0%{transform:rotate(0)}15%{transform:rotate(-9deg)}32%{transform:rotate(6deg)}50%{transform:rotate(-3.5deg)}66%{transform:rotate(1.5deg)}80%,100%{transform:rotate(0)}}
+      @keyframes tf-shine{0%,45%{background-position:120% 0}85%,100%{background-position:-20% 0}}
+      @keyframes tf-dot{0%,100%{transform:translateY(0);opacity:.35}40%{transform:translateY(-9px);opacity:1}}
+      @media (prefers-reduced-motion:reduce){#tf-splash *{animation:none!important}}
+    </style>
+    <div id="tf-splash" aria-label="Carregando Tá Fechado" role="img">
+      <div class="tf-box"><div class="tf-swing"><img class="tf-tag" src="/splash-tag.png" alt="" /><div class="tf-shine"></div></div></div>
+      <div class="tf-dots"><i></i><i></i><i></i></div>
+    </div>
+    <script>
+      (function () {
+        var el = document.getElementById('tf-splash'), start = Date.now(), done = false;
+        window.__tfSplashHide = function () {
+          if (done) return; done = true;
+          // fica pelo menos 1 balanço da etiqueta, para não piscar
+          setTimeout(function () {
+            el.className += ' tf-out';
+            setTimeout(function () { el.remove(); }, 400);
+          }, Math.max(0, 1200 - (Date.now() - start)));
+        };
+        setTimeout(window.__tfSplashHide, 15000); // nunca prende a tela
+      })();
+    </script>
+    <!-- Use static rendering with Expo Router to support running without JavaScript. -->
+    <noscript> You need to enable JavaScript to run this app. </noscript>
+    <!-- The root element for your Expo app. -->
+    <div id="root"></div>
+  <script src="/_expo/static/js/web/__expo-metro-runtime-ac21ac4ed06c488933b7fd961cf7202e.js" defer></script><script src="/_expo/static/js/web/__common-de597dc7b833e080f08e507c47523f9a.js" defer></script><script src="/_expo/static/js/web/entry-7182e46d6cbe474fd8866ca83000e485.js" defer></script>
+</body>
+</html>
