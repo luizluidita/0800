@@ -25,6 +25,23 @@ export async function getMyStats(): Promise<Record<string, ListingStats>> {
   return out;
 }
 
+/** Última subida paga (Subir para o topo) de cada anúncio meu: listing_id -> data do pagamento. */
+export async function getMyBumps(): Promise<Record<string, string>> {
+  const { data } = await supabase
+    .from('payments')
+    .select('listing_id,paid_at')
+    .eq('kind', 'subir')
+    .eq('status', 'paid')
+    .not('paid_at', 'is', null)
+    .order('paid_at', { ascending: false })
+    .limit(200);
+  const out: Record<string, string> = {};
+  for (const r of (data ?? []) as { listing_id: string; paid_at: string }[]) {
+    if (!out[r.listing_id]) out[r.listing_id] = r.paid_at;
+  }
+  return out;
+}
+
 export type Bucket = 'publicados' | 'expirados' | 'vendidos';
 
 /** Em qual aba de "Meus anúncios" o anúncio aparece. */

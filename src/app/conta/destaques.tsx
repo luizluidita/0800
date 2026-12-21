@@ -4,7 +4,7 @@ import { FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { MyListingCard } from '@/components/my-listing-card';
 import { Button, colors, Loading, Notice, PriceTag } from '@/components/ui';
-import { getMyStats, type ListingStats } from '@/lib/account';
+import { getMyBumps, getMyStats, type ListingStats } from '@/lib/account';
 import { useUserId } from '@/lib/auth';
 import { formatPrice } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -14,6 +14,7 @@ export default function MeusDestaques() {
   const userId = useUserId();
   const [items, setItems] = useState<ListingSummary[] | null>(null);
   const [stats, setStats] = useState<Record<string, ListingStats>>({});
+  const [bumps, setBumps] = useState<Record<string, string>>({});
 
   useFocusEffect(
     useCallback(() => {
@@ -21,7 +22,9 @@ export default function MeusDestaques() {
       Promise.all([
         supabase.from('listings').select(LISTING_SUMMARY_FIELDS).eq('user_id', userId).eq('status', 'active'),
         getMyStats(),
-      ]).then(([{ data }, s]) => {
+        getMyBumps(),
+      ]).then(([{ data }, s, b]) => {
+        setBumps(b);
         setItems(((data as ListingSummary[]) ?? []).filter((l) => !isExpired(l)));
         setStats(s);
       });
@@ -43,7 +46,7 @@ export default function MeusDestaques() {
           <Text style={styles.h2}>Destaques ativos</Text>
           {featured.length ? (
             featured.map((l) => (
-              <MyListingCard key={l.id} item={l} bucket="publicados" stats={stats[l.id]} onAction={() => {}} hideMenu />
+              <MyListingCard key={l.id} item={l} bucket="publicados" stats={stats[l.id]} onAction={() => {}} hideMenu bumpedAt={bumps[l.id]} />
             ))
           ) : (
             <Notice>Nenhum destaque ativo. Escolha um anúncio abaixo para aparecer no início e no topo das buscas.</Notice>
@@ -72,7 +75,7 @@ export default function MeusDestaques() {
         </View>
       }
       renderItem={({ item }) => (
-        <MyListingCard item={item} bucket="publicados" stats={stats[item.id]} onAction={() => {}} hideMenu />
+        <MyListingCard item={item} bucket="publicados" stats={stats[item.id]} onAction={() => {}} hideMenu bumpedAt={bumps[item.id]} />
       )}
       ListEmptyComponent={
         <View style={{ gap: 12 }}>

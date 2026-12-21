@@ -24,6 +24,18 @@ export function timeAgo(iso: string): string {
   return new Date(iso).toLocaleDateString('pt-BR');
 }
 
+/** "hoje às 22:10", "ontem às 9:05" ou "05/12 às 14:30". */
+export function dayTime(iso: string): string {
+  const d = new Date(iso);
+  const hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const today = new Date();
+  const yest = new Date(Date.now() - 86_400_000);
+  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+  if (same(d, today)) return `hoje às ${hm}`;
+  if (same(d, yest)) return `ontem às ${hm}`;
+  return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${hm}`;
+}
+
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return '?';

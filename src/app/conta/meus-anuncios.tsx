@@ -4,7 +4,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { MyListingCard, type CardAction } from '@/components/my-listing-card';
 import { colors, Empty, Loading } from '@/components/ui';
-import { bucketOf, getMyStats, type Bucket, type ListingStats } from '@/lib/account';
+import { bucketOf, getMyBumps, getMyStats, type Bucket, type ListingStats } from '@/lib/account';
 import { useUserId } from '@/lib/auth';
 import { PHOTO_BUCKET, supabase } from '@/lib/supabase';
 import { LISTING_SUMMARY_FIELDS, type ListingSummary } from '@/lib/types';
@@ -22,18 +22,21 @@ export default function MeusAnuncios() {
   const [items, setItems] = useState<ListingSummary[] | null>(null);
   const [stats, setStats] = useState<Record<string, ListingStats>>({});
   const [message, setMessage] = useState('');
+  const [bumps, setBumps] = useState<Record<string, string>>({});
   const [renewing, setRenewing] = useState(false);
 
   const load = useCallback(async () => {
     if (!userId) return;
-    const [{ data, error }, s] = await Promise.all([
+    const [{ data, error }, s, b] = await Promise.all([
       supabase
         .from('listings')
         .select(LISTING_SUMMARY_FIELDS)
         .eq('user_id', userId)
         .order('created_at', { ascending: false }),
       getMyStats(),
+      getMyBumps(),
     ]);
+    setBumps(b);
     if (error) setMessage(`Não deu para carregar: ${error.message}`);
     setItems((data as ListingSummary[]) ?? []);
     setStats(s);
@@ -155,7 +158,7 @@ export default function MeusAnuncios() {
           {!!message && <Text style={{ color: colors.text, fontWeight: '600' }}>{message}</Text>}
         </View>
       }
-      renderItem={({ item }) => <MyListingCard item={item} bucket={tab} stats={stats[item.id]} onAction={onAction} />}
+      renderItem={({ item }) => <MyListingCard item={item} bucket={tab} stats={stats[item.id]} onAction={onAction} bumpedAt={bumps[item.id]} />}
       ListEmptyComponent={
         <Empty>
           {tab === 'publicados'

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Bucket, ListingStats } from '@/lib/account';
-import { formatPrice } from '@/lib/format';
+import { dayTime, formatPrice } from '@/lib/format';
 import { photoUrl } from '@/lib/supabase';
 import { BUMP_PRICE, daysLeft, isFeatured, type ListingSummary } from '@/lib/types';
 
@@ -19,10 +19,12 @@ type Props = {
   onAction: (action: CardAction, item: ListingSummary) => void;
   /** Esconde o botão de mais opções (ex.: na tela de destaques). */
   hideMenu?: boolean;
+  /** Quando o dono pagou a última subida para o topo. */
+  bumpedAt?: string;
 };
 
 /** Cartão de "Meus anúncios": foto, etiqueta de preço, números e botões. */
-export function MyListingCard({ item, bucket, stats, onAction, hideMenu }: Props) {
+export function MyListingCard({ item, bucket, stats, onAction, hideMenu, bumpedAt }: Props) {
   const [menu, setMenu] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const cover = photoUrl(item.photos[0]);
@@ -66,6 +68,11 @@ export function MyListingCard({ item, bucket, stats, onAction, hideMenu }: Props
           </Text>
           <PriceTag>{formatPrice(item.price)}</PriceTag>
           <Text style={styles.stats}>{statsLine}</Text>
+          {bucket === 'publicados' && !!bumpedAt && (
+            <View style={styles.bumped}>
+              <Text style={styles.bumpedText}>⬆️ Subiu para o topo {dayTime(bumpedAt)}</Text>
+            </View>
+          )}
         </View>
       </Pressable>
 
@@ -165,6 +172,14 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 15, fontWeight: '700', color: colors.text },
   stats: { fontSize: 12, color: colors.muted, fontWeight: '500' },
+  bumped: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.okSoft,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  bumpedText: { color: colors.ok, fontSize: 12, fontWeight: '800' },
   actions: { flexDirection: 'row', gap: 8 },
   btn: {
     height: 44,
