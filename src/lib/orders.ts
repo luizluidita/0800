@@ -55,6 +55,11 @@ export async function answerOffer(orderId: string, revision: number, accept: boo
   return error?.message ?? '';
 }
 
+export async function withdrawOffer(orderId: string, revision: number) {
+  const { error } = await supabase.rpc('withdraw_offer', { p_order_id: orderId, p_revision: revision });
+  return error?.message ?? '';
+}
+
 export const OPEN_STATUSES: OrderStatus[] = ['pending', 'accepted'];
 
 export const ORDER_LABEL: Record<OrderStatus, string> = {

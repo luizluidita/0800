@@ -1260,16 +1260,22 @@ revoke all on function public.validate_offer_price(numeric) from public, anon, a
 
 -- Evita que alguém de fora da conversa sequer obtenha um lock sobre o pedido.
 create or replace function public.my_order(p_order_id uuid) returns public.orders
-language plpgsql security definer set search_path = '' as $
+language plpgsql security definer set search_path = '' as $$
 declare
   o public.orders;
+  v_listing_id uuid;
 begin
   if auth.uid() is null then raise exception 'É preciso entrar na conta'; end if;
+  -- Mesma ordem de locks de create_order e do gatilho de mudança de anúncio.
+  select listing_id into v_listing_id from public.orders
+    where id = p_order_id and auth.uid() in (buyer_id, seller_id);
+  if v_listing_id is null then raise exception 'Pedido não encontrado'; end if;
+  perform 1 from public.listings where id = v_listing_id for update;
   select * into o from public.orders where id = p_order_id and auth.uid() in (buyer_id, seller_id) for update;
   if o.id is null then raise exception 'Pedido não encontrado'; end if;
   return o;
 end;
-$;
+$$;
 revoke all on function public.my_order(uuid) from public, anon, authenticated;
 
 -- Somente o comprador da conversa pode iniciar uma oferta, sem criar outro pedido aberto.
@@ -1318,7 +1324,7 @@ begin
   end if;
   if p_price = o.price then raise exception 'Informe um valor diferente da proposta atual'; end if;
   select * into l from public.listings where id = o.listing_id for update;
-  if l.id is null or l.is_seed or l.status <> 'active' or l.expires_at <= now()
+  if l.id is null or l.user_id <> o.seller_id or l.is_seed or l.status <> 'active' or l.expires_at <= now()
      or l.reserved_at is not null then
     raise exception 'Este anúncio não está disponível para negociar';
   end if;
@@ -1347,7 +1353,7 @@ begin
   end if;
   if p_accept then
     select * into l from public.listings where id = o.listing_id for update;
-    if l.id is null or l.status <> 'active' or l.expires_at <= now() or l.reserved_at is not null
+    if l.id is null or l.user_id <> o.seller_id or l.status <> 'active' or l.expires_at <= now() or l.reserved_at is not null
        or exists (select 1 from public.orders where listing_id = o.listing_id and status = 'accepted') then
       raise exception 'O anúncio não está disponível para reservar';
     end if;
@@ -1381,4 +1387,72 @@ revoke all on function public.answer_offer(uuid, integer, boolean) from public, 
 grant execute on function public.create_offer(uuid, numeric) to authenticated;
 grant execute on function public.counter_offer(uuid, integer, numeric) to authenticated;
 grant execute on function public.answer_offer(uuid, integer, boolean) to authenticated;
+-- Retirada de contraproposta e ordem de locks consistente também no painel de contas iniciais.
+create or replace function public.cancel_order(p_order_id uuid, p_reason text default null) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  o public.orders;
+  v_reason text := nullif(trim(coalesce(p_reason, '')), '');
+begin
+  o := public.my_order(p_order_id);
+  if o.status not in ('pending', 'accepted') then
+    raise exception 'Este pedido já foi encerrado';
+  end if;
+
+  update public.orders set status = 'canceled', last_actor = auth.uid() where id = o.id;
+  if o.status = 'accepted' then
+    update public.listings set reserved_at = null where id = o.listing_id;
+  end if;
+  perform public.order_note(o, auth.uid(),
+    case when o.status = 'pending' and o.offer_revision > 0 and auth.uid() = o.proposed_by then '🚫 Retirei a proposta.'
+         when auth.uid() = o.buyer_id then '🚫 Desisti da compra.' else '🚫 Cancelei a reserva.' end ||
+    coalesce(' Motivo: ' || left(v_reason, 200), ''));
+end;
+$$;
+
+
+create or replace function public.admin_seed_decline_order(p_conversation_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  c public.conversations;
+  o public.orders;
+begin
+  c := public.seed_conversation(p_conversation_id);
+  perform 1 from public.listings where id = c.listing_id for update;
+  select * into o from public.orders
+  where conversation_id = c.id and status in ('pending', 'accepted')
+  order by created_at desc limit 1 for update;
+  if o.id is null then
+    raise exception 'Não há pedido aberto nesta conversa';
+  end if;
+  update public.messages set read_at = now()
+  where conversation_id = c.id and sender_id = c.buyer_id and read_at is null;
+  update public.orders set status = 'declined', last_actor = c.seller_id where id = o.id;
+  if o.status = 'accepted' then
+    update public.listings set reserved_at = null where id = o.listing_id;
+  end if;
+  perform public.order_note(o, c.seller_id, '❌ Não posso fechar este pedido agora. Obrigado pelo interesse!');
+end;
+$$;
+revoke all on function public.admin_seed_decline_order(uuid) from public, anon;
+grant execute on function public.admin_seed_decline_order(uuid) to authenticated;
+
+
+-- Retira apenas a proposta pendente que o autor está vendo, não uma reserva já aceita.
+create or replace function public.withdraw_offer(p_order_id uuid, p_revision integer) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  o public.orders;
+begin
+  o := public.my_order(p_order_id);
+  if o.status <> 'pending' or o.offer_revision <= 0 or o.offer_revision is distinct from p_revision
+     or auth.uid() <> o.proposed_by then
+    raise exception 'A proposta mudou ou já foi respondida. Confira o valor atual.';
+  end if;
+  perform public.cancel_order(p_order_id, null);
+end;
+$$;
+revoke all on function public.withdraw_offer(uuid, integer) from public, anon;
+grant execute on function public.withdraw_offer(uuid, integer) to authenticated;
+
 commit;

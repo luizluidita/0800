@@ -7,7 +7,7 @@ anúncio; não muda o preço anunciado nem cobra dinheiro pelo aplicativo. O cha
 registra cada passo como uma mensagem de pedido.
 
 Instale primeiro a migration `20261221193000_ofertas.sql` no Supabase de
-homologação depois das anteriores, ou use `supabase/instalar-tudo.sql` para um
+homologação depois das anteriores (inclusive a migration de anúncios iniciais `20261213200000_anuncios_iniciais.sql`), ou use `supabase/instalar-tudo.sql` para um
 banco novo. Só depois publique a interface atualizada. Clientes antigos continuam
 respondendo pedidos comuns; propostas negociadas exigem a interface atualizada.
 Contas iniciais fictícias são excluídas da negociação.
@@ -20,7 +20,7 @@ Contas iniciais fictícias são excluídas da negociação.
 - Confira que o preço público do anúncio não mudou. Fluxo de entrega,
   desistência/reserva e conclusão continua funcionando.
 - Repetir em outro anúncio recusando a proposta, fazendo nova oferta e respondendo
-  após uma contraproposta. Uma revisão antiga não pode ser aceita ou recusada.
+  após uma contraproposta. Retire a proposta pelo autor; a retirada de uma revisão antiga não pode cancelar uma reserva. Uma revisão antiga não pode ser aceita ou recusada.
 - Duas conversas concorrendo pelo mesmo anúncio: apenas um pedido aceito; outro
   recebe erro. Anúncio vendido, pausado, expirado ou reservado não permite
   iniciar/counter/aceitar oferta. Conta seed não permite iniciar/counter.

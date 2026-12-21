@@ -6,6 +6,7 @@ import { formatPrice } from '@/lib/format';
 import {
   answerOrder,
   answerOffer,
+  withdrawOffer,
   counterOffer,
   createOffer,
   cancelOrder,
@@ -48,7 +49,7 @@ export function OrderPanel({ conversationId, userId, otherName, isBuyer, canNego
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [meeting, setMeetingOpen] = useState(false);
-  const [confirm, setConfirm] = useState<null | 'cancel' | 'done' | 'decline'>(null);
+  const [confirm, setConfirm] = useState<null | 'cancel' | 'done' | 'decline' | 'withdraw'>(null);
   // null = automático: aberto quando falta algo da pessoa, fechado (uma linha) quando está tudo combinado
   const [expanded, setExpanded] = useState<boolean | null>(null);
 
@@ -95,6 +96,7 @@ export function OrderPanel({ conversationId, userId, otherName, isBuyer, canNego
   const isMine = proposer(o) === userId;
   const negotiated = (o.offer_revision ?? 0) > 0;
   const canRespond = o.status === 'pending' && !isMine;
+  const canWithdraw = o.status === 'pending' && isMine && negotiated;
   const respond = (id: string, revision: number | undefined, accept: boolean) =>
     revision === undefined ? answerOrder(id, accept) : answerOffer(id, revision, accept);
 
@@ -224,7 +226,15 @@ export function OrderPanel({ conversationId, userId, otherName, isBuyer, canNego
           {o.status === 'accepted' && !myDone && (
             <Button title="🤝 Negócio concluído" onPress={() => setConfirm('done')} loading={busy === 'done'} />
           )}
-          {!myDone && (iAmBuyer || o.status === 'accepted') && (
+          {canWithdraw && (
+            <Pressable disabled={!!busy} onPress={() => {
+              setDeclineTarget({ id: o.id, revision: o.offer_revision, price: o.price });
+              setConfirm('withdraw');
+            }} hitSlop={8} style={{ alignSelf: 'center' }}>
+              <Text style={styles.cancel}>Retirar proposta</Text>
+            </Pressable>
+          )}
+          {!canWithdraw && !myDone && (iAmBuyer || o.status === 'accepted') && (
             <Pressable onPress={() => setConfirm('cancel')} hitSlop={8} style={{ alignSelf: 'center' }}>
               <Text style={styles.cancel}>{iAmBuyer ? 'Desistir da compra' : 'Cancelar a reserva'}</Text>
             </Pressable>
@@ -255,7 +265,9 @@ export function OrderPanel({ conversationId, userId, otherName, isBuyer, canNego
             ? 'O negócio foi feito?'
             : confirm === 'decline'
               ? `Recusar a proposta de ${formatPrice(declineTarget?.price ?? o.price)}?`
-              : iAmBuyer
+              : confirm === 'withdraw'
+                ? 'Retirar a proposta?'
+                : iAmBuyer
                 ? 'Desistir da compra?'
                 : 'Cancelar a reserva?'
         }
@@ -266,7 +278,9 @@ export function OrderPanel({ conversationId, userId, otherName, isBuyer, canNego
               : 'Confirme só depois de entregar e receber o pagamento. Quando vocês dois confirmarem, o anúncio vai para Vendidos e vocês podem se avaliar.'
             : confirm === 'decline'
               ? `${otherName} verá a recusa no chat.`
-              : iAmBuyer
+              : confirm === 'withdraw'
+                ? 'A outra pessoa verá que você retirou a proposta.'
+                : iAmBuyer
                 ? 'O vendedor vai ver no chat, e o anúncio volta a ficar livre para outras pessoas.'
                 : 'O comprador vai ver no chat, e o anúncio volta a ficar livre para outras pessoas.'
         }
@@ -277,7 +291,7 @@ export function OrderPanel({ conversationId, userId, otherName, isBuyer, canNego
               : ['Comprador não apareceu', 'Não deu para combinar', 'Vendi para outra pessoa']
             : undefined
         }
-        okLabel={confirm === 'done' ? 'Sim, tá fechado!' : confirm === 'decline' ? 'Recusar' : 'Sim, cancelar'}
+        okLabel={confirm === 'done' ? 'Sim, tá fechado!' : confirm === 'decline' ? 'Recusar' : confirm === 'withdraw' ? 'Retirar' : 'Sim, cancelar'}
         danger={confirm !== 'done'}
         busy={!!busy}
         onClose={() => setConfirm(null)}
@@ -289,6 +303,9 @@ export function OrderPanel({ conversationId, userId, otherName, isBuyer, canNego
             });
           else if (confirm === 'decline') {
             if (declineTarget) run('decline', () => respond(declineTarget.id, declineTarget.revision, false));
+          }
+          else if (confirm === 'withdraw') {
+            if (declineTarget?.revision !== undefined) run('withdraw', () => withdrawOffer(declineTarget.id, declineTarget.revision!));
           }
           else run('cancel', () => cancelOrder(o.id, reason));
         }}

@@ -100,30 +100,29 @@ export default function Chat() {
 
   useEffect(() => {
     // Nome da outra pessoa no topo e o anúncio logo abaixo (toque para abrir)
-    const loadHeader = () =>
-      supabase
-        .from('conversations')
-        .select(
-          'buyer_id,listing:listings(id,title,price,photos,status,expires_at,reserved_at,is_seed),' +
-            'buyer:profiles!conversations_buyer_id_fkey(name),seller:profiles!conversations_seller_id_fkey(name)',
-        )
-        .eq('id', id)
-        .maybeSingle()
-        .then(({ data }) => {
-          const c = data as unknown as {
-            buyer_id: string;
-            listing: ChatListing | null;
-            buyer: { name: string } | null;
-            seller: { name: string } | null;
-          } | null;
-          if (!c) return;
-          const iAmBuyer = c.buyer_id === userIdRef.current;
-          const other = iAmBuyer ? c.seller?.name : c.buyer?.name;
-          setTitle(other || c.listing?.title || 'Conversa');
-          setOtherName(other || (iAmBuyer ? 'o vendedor' : 'o comprador'));
-          setListing(c.listing);
-          setBuyerId(c.buyer_id);
-        });
+    const loadHeader = async () => {
+      const query = (seedField: string) => supabase.from('conversations')
+        .select(`buyer_id,listing:listings(id,title,price,photos,status,expires_at,reserved_at${seedField}),` +
+          'buyer:profiles!conversations_buyer_id_fkey(name),seller:profiles!conversations_seller_id_fkey(name)')
+        .eq('id', id).maybeSingle();
+      let result = await query(',is_seed');
+      // Compatibilidade com banco anterior aos anúncios iniciais: chat normal continua,
+      // mas canNegotiate exige is_seed=false confirmado.
+      if (result.error) result = await query('');
+      const c = result.data as unknown as {
+        buyer_id: string;
+        listing: ChatListing | null;
+        buyer: { name: string } | null;
+        seller: { name: string } | null;
+      } | null;
+      if (!c) return;
+      const iAmBuyer = c.buyer_id === userIdRef.current;
+      const other = iAmBuyer ? c.seller?.name : c.buyer?.name;
+      setTitle(other || c.listing?.title || 'Conversa');
+      setOtherName(other || (iAmBuyer ? 'o vendedor' : 'o comprador'));
+      setListing(c.listing);
+      setBuyerId(c.buyer_id);
+    };
     loadHeader();
     reloadListing.current = loadHeader;
 
