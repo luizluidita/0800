@@ -5,6 +5,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatPrice } from '@/lib/format';
 import {
   answerOrder,
+  answerOffer,
+  withdrawOffer,
+  counterOffer,
+  createOffer,
   cancelOrder,
   confirmDone,
   createOrder,
@@ -12,6 +16,9 @@ import {
   meetDayLabel,
   meetingText,
   ORDER_FIELDS,
+  OFFER_ORDER_FIELDS,
+  parseOfferPrice,
+  proposer,
   setMeeting,
   type Order,
 } from '@/lib/orders';
@@ -26,50 +33,87 @@ type Props = {
   conversationId: string;
   userId: string | undefined;
   otherName: string;
+  isBuyer: boolean;
+  canNegotiate: boolean;
   /** Muda sempre que chega um aviso de pedido no chat: recarrega o pedido */
   refreshKey: number;
   onChanged?: () => void;
 };
 
 /** Caixa do pedido de compra no topo do chat: aceitar/recusar, combinar entrega, negócio concluído. */
-export function OrderPanel({ conversationId, userId, otherName, refreshKey, onChanged }: Props) {
+export function OrderPanel({ conversationId, userId, otherName, isBuyer, canNegotiate, refreshKey, onChanged }: Props) {
   const [order, setOrder] = useState<Order | null>(null);
+  const [offersReady, setOffersReady] = useState(false);
+  const [offerDraft, setOfferDraft] = useState<{ orderId?: string; revision?: number; price?: number } | null>(null);
+  const [declineTarget, setDeclineTarget] = useState<{ id: string; revision?: number; price: number } | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [meeting, setMeetingOpen] = useState(false);
-  const [confirm, setConfirm] = useState<null | 'cancel' | 'done' | 'decline'>(null);
+  const [confirm, setConfirm] = useState<null | 'cancel' | 'done' | 'decline' | 'withdraw'>(null);
   // null = automático: aberto quando falta algo da pessoa, fechado (uma linha) quando está tudo combinado
   const [expanded, setExpanded] = useState<boolean | null>(null);
 
   const load = useCallback(async () => {
-    const { data } = await supabase
-      .from('orders')
-      .select(ORDER_FIELDS)
-      .eq('conversation_id', conversationId)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    setOrder((data as Order | null) ?? null);
+    const query = (fields: string) => supabase.from('orders').select(fields)
+      .eq('conversation_id', conversationId).order('created_at', { ascending: false }).limit(1).maybeSingle();
+    const fresh = await query(OFFER_ORDER_FIELDS);
+    setOffersReady(!fresh.error);
+    const result = fresh.error ? await query(ORDER_FIELDS) : fresh;
+    if (!result.error) setOrder((result.data as unknown as Order | null) ?? null);
   }, [conversationId]);
 
   useEffect(() => {
     load();
   }, [load, refreshKey]);
 
-  if (!order || !userId) return null;
+  async function saveOffer(amount: number) {
+    if (!offerDraft) return 'Abra a proposta novamente.';
+    const err = offerDraft.orderId
+      ? await counterOffer(offerDraft.orderId, offerDraft.revision ?? 0, amount)
+      : await createOffer(conversationId, amount);
+    if (!err) setOfferDraft(null);
+    await load();
+    onChanged?.();
+    return err;
+  }
+  const offerSheet = offerDraft && (
+    <OfferSheet draft={offerDraft} onClose={() => setOfferDraft(null)} onSave={saveOffer} />
+  );
+  const startOffer = () => setOfferDraft({});
+  if (!userId) return null;
+  if (!order) {
+    if (!isBuyer || !canNegotiate || !offersReady) return null;
+    return (
+      <View style={[styles.box, styles.closed]}>
+        <Button title="Fazer oferta" variant="outline" onPress={startOffer} />
+        {offerSheet}
+      </View>
+    );
+  }
   const o = order;
   const iAmBuyer = o.buyer_id === userId;
   const price = formatPrice(o.price);
+  const isMine = proposer(o) === userId;
+  const negotiated = (o.offer_revision ?? 0) > 0;
+  const canRespond = o.status === 'pending' && !isMine;
+  const canWithdraw = o.status === 'pending' && isMine && negotiated;
+  const respond = (id: string, revision: number | undefined, accept: boolean) =>
+    revision === undefined ? answerOrder(id, accept) : answerOffer(id, revision, accept);
 
   async function run(key: string, fn: () => Promise<string>) {
     setBusy(key);
     setError('');
-    const err = await fn();
-    setBusy('');
-    setConfirm(null);
-    if (err) setError(err);
-    await load();
-    onChanged?.();
+    try {
+      const err = await fn();
+      if (err) setError(err);
+      await load();
+      onChanged?.();
+    } catch {
+      setError('Não deu para concluir. Confira a conexão e a proposta atual.');
+    } finally {
+      setBusy('');
+      setConfirm(null);
+    }
   }
 
   const closed = o.status === 'declined' || o.status === 'canceled' || o.status === 'done';
@@ -78,9 +122,7 @@ export function OrderPanel({ conversationId, userId, otherName, refreshKey, onCh
       o.status === 'done'
         ? '🤝 Tá fechado! Negócio concluído'
         : o.status === 'declined'
-          ? iAmBuyer
-            ? 'Pedido não aceito pelo vendedor'
-            : 'Você recusou este pedido'
+          ? 'Proposta recusada'
           : 'Pedido cancelado';
     return (
       <View style={[styles.box, styles.closed]}>
@@ -89,6 +131,7 @@ export function OrderPanel({ conversationId, userId, otherName, refreshKey, onCh
         </Text>
         {iAmBuyer && o.status !== 'done' && (
           <Pressable
+            disabled={!!busy}
             onPress={() =>
               run('again', async () => {
                 const r = await createOrder(o.listing_id);
@@ -99,6 +142,10 @@ export function OrderPanel({ conversationId, userId, otherName, refreshKey, onCh
             <Text style={styles.link}>{busy === 'again' ? 'Enviando…' : 'Pedir de novo'}</Text>
           </Pressable>
         )}
+        {isBuyer && canNegotiate && offersReady && o.status !== 'done' && (
+          <Button title="Fazer oferta" variant="outline" onPress={startOffer} disabled={!!busy} />
+        )}
+        {offerSheet}
         {!!error && <Text style={styles.error}>{error}</Text>}
       </View>
     );
@@ -111,10 +158,11 @@ export function OrderPanel({ conversationId, userId, otherName, refreshKey, onCh
   let title = '';
   let text = '';
   if (o.status === 'pending') {
-    title = iAmBuyer ? `🛒 Pedido enviado · ${price}` : `🛒 ${otherName} quer comprar · ${price}`;
-    text = iAmBuyer
-      ? `Esperando ${otherName} aceitar. Enquanto isso, já podem conversar sobre a entrega.`
-      : 'Se aceitar, o anúncio fica Reservado para essa pessoa e vocês combinam a entrega.';
+    title = isMine ? `${negotiated ? '💬 Proposta' : '🛒 Pedido'} enviado · ${price}`
+      : `${otherName} enviou ${negotiated ? 'uma proposta' : 'um pedido'} · ${price}`;
+    text = isMine
+      ? `Esperando a resposta de ${otherName}.`
+      : 'Ao aceitar, o anúncio é reservado para o comprador pelo valor acima. O pagamento é na entrega.';
   } else {
     title = iAmBuyer ? `✅ Reservado para você · ${price}` : `✅ Reservado para ${otherName} · ${price}`;
     text =
@@ -127,7 +175,7 @@ export function OrderPanel({ conversationId, userId, otherName, refreshKey, onCh
             : 'Entregue o produto, receba o pagamento e depois toque em Negócio concluído.';
   }
 
-  const needsMe = (o.status === 'pending' && !iAmBuyer) || !meet || (!!otherDone && !myDone);
+  const needsMe = canRespond || !meet || (!!otherDone && !myDone);
   const isOpen = expanded ?? needsMe;
 
   return (
@@ -156,21 +204,37 @@ export function OrderPanel({ conversationId, userId, otherName, refreshKey, onCh
           </Pressable>
           <Text style={styles.text}>{text}</Text>
 
-          {o.status === 'pending' && !iAmBuyer && (
+          {canRespond && (
             <View style={styles.row}>
               <Button
-                title="Aceitar e reservar"
-                onPress={() => run('accept', () => answerOrder(o.id, true))}
+                title={`Aceitar ${price}`}
+                onPress={() => run('accept', () => respond(o.id, o.offer_revision, true))}
+                disabled={!!busy}
                 loading={busy === 'accept'}
                 style={{ flex: 1 }}
               />
-              <Button title="Recusar" variant="outline" onPress={() => setConfirm('decline')} style={{ flex: 0.6 }} />
+              <Button title="Recusar" variant="outline" disabled={!!busy} onPress={() => {
+                setDeclineTarget({ id: o.id, revision: o.offer_revision, price: o.price });
+                setConfirm('decline');
+              }} style={{ flex: 0.6 }} />
             </View>
+          )}
+          {canRespond && canNegotiate && offersReady && (
+            <Button title="Fazer contraproposta" variant="outline" disabled={!!busy}
+              onPress={() => setOfferDraft({ orderId: o.id, revision: o.offer_revision ?? 0, price: o.price })} />
           )}
           {o.status === 'accepted' && !myDone && (
             <Button title="🤝 Negócio concluído" onPress={() => setConfirm('done')} loading={busy === 'done'} />
           )}
-          {!myDone && (iAmBuyer || o.status === 'accepted') && (
+          {canWithdraw && (
+            <Pressable disabled={!!busy} onPress={() => {
+              setDeclineTarget({ id: o.id, revision: o.offer_revision, price: o.price });
+              setConfirm('withdraw');
+            }} hitSlop={8} style={{ alignSelf: 'center' }}>
+              <Text style={styles.cancel}>Retirar proposta</Text>
+            </Pressable>
+          )}
+          {!canWithdraw && !myDone && (iAmBuyer || o.status === 'accepted') && (
             <Pressable onPress={() => setConfirm('cancel')} hitSlop={8} style={{ alignSelf: 'center' }}>
               <Text style={styles.cancel}>{iAmBuyer ? 'Desistir da compra' : 'Cancelar a reserva'}</Text>
             </Pressable>
@@ -200,8 +264,10 @@ export function OrderPanel({ conversationId, userId, otherName, refreshKey, onCh
           confirm === 'done'
             ? 'O negócio foi feito?'
             : confirm === 'decline'
-              ? 'Recusar este pedido?'
-              : iAmBuyer
+              ? `Recusar a proposta de ${formatPrice(declineTarget?.price ?? o.price)}?`
+              : confirm === 'withdraw'
+                ? 'Retirar a proposta?'
+                : iAmBuyer
                 ? 'Desistir da compra?'
                 : 'Cancelar a reserva?'
         }
@@ -211,8 +277,10 @@ export function OrderPanel({ conversationId, userId, otherName, refreshKey, onCh
               ? 'Confirme só depois de receber o produto e pagar. Quando vocês dois confirmarem, o anúncio vai para Vendidos e vocês podem se avaliar.'
               : 'Confirme só depois de entregar e receber o pagamento. Quando vocês dois confirmarem, o anúncio vai para Vendidos e vocês podem se avaliar.'
             : confirm === 'decline'
-              ? `${otherName} vai ver no chat que você não pode fechar agora.`
-              : iAmBuyer
+              ? `${otherName} verá a recusa no chat.`
+              : confirm === 'withdraw'
+                ? 'A outra pessoa verá que você retirou a proposta.'
+                : iAmBuyer
                 ? 'O vendedor vai ver no chat, e o anúncio volta a ficar livre para outras pessoas.'
                 : 'O comprador vai ver no chat, e o anúncio volta a ficar livre para outras pessoas.'
         }
@@ -223,7 +291,7 @@ export function OrderPanel({ conversationId, userId, otherName, refreshKey, onCh
               : ['Comprador não apareceu', 'Não deu para combinar', 'Vendi para outra pessoa']
             : undefined
         }
-        okLabel={confirm === 'done' ? 'Sim, tá fechado!' : confirm === 'decline' ? 'Recusar' : 'Sim, cancelar'}
+        okLabel={confirm === 'done' ? 'Sim, tá fechado!' : confirm === 'decline' ? 'Recusar' : confirm === 'withdraw' ? 'Retirar' : 'Sim, cancelar'}
         danger={confirm !== 'done'}
         busy={!!busy}
         onClose={() => setConfirm(null)}
@@ -233,11 +301,54 @@ export function OrderPanel({ conversationId, userId, otherName, refreshKey, onCh
               const r = await confirmDone(o.id);
               return r.error ?? '';
             });
-          else if (confirm === 'decline') run('decline', () => answerOrder(o.id, false));
+          else if (confirm === 'decline') {
+            if (declineTarget) run('decline', () => respond(declineTarget.id, declineTarget.revision, false));
+          }
+          else if (confirm === 'withdraw') {
+            if (declineTarget?.revision !== undefined) run('withdraw', () => withdrawOffer(declineTarget.id, declineTarget.revision!));
+          }
           else run('cancel', () => cancelOrder(o.id, reason));
         }}
       />
+      {offerSheet}
     </View>
+  );
+}
+
+function OfferSheet({ draft, onClose, onSave }: {
+  draft: { orderId?: string; revision?: number; price?: number };
+  onClose: () => void;
+  onSave: (price: number) => Promise<string>;
+}) {
+  const insets = useSafeAreaInsets();
+  const [value, setValue] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const amount = parseOfferPrice(value);
+  async function save() {
+    if (amount === null) return;
+    setSaving(true);
+    try { setError(await onSave(amount)); }
+    catch { setError('Não deu para enviar. Confira sua conexão e o valor atual.'); }
+    finally { setSaving(false); }
+  }
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={() => { if (!saving) onClose(); }}>
+      <Pressable style={sheet.backdrop} onPress={() => { if (!saving) onClose(); }} />
+      <View style={[sheet.card, { paddingBottom: insets.bottom + 16, gap: 12 }]}>
+        <Text style={sheet.title}>{draft.orderId ? 'Fazer contraproposta' : 'Fazer oferta'}</Text>
+        {draft.price !== undefined && <Text style={sheet.hint}>Proposta atual: {formatPrice(draft.price)}</Text>}
+        <Text style={sheet.hint}>O valor só será combinado se a outra pessoa aceitar. Pagamento na entrega.</Text>
+        <TextInput value={value} onChangeText={setValue} placeholder="Valor em R$ (ex.: 1500,00)"
+          accessibilityLabel="Valor da proposta em reais" placeholderTextColor={colors.muted}
+          keyboardType="decimal-pad" maxLength={12} editable={!saving} style={sheet.input} />
+        {value.trim() !== '' && amount === null && <Text style={styles.error}>Informe um valor positivo com até duas casas decimais.</Text>}
+        {!!error && <Text style={styles.error}>{error}</Text>}
+        <Button title={amount === null ? 'Enviar proposta' : `Enviar ${formatPrice(amount)}`}
+          onPress={save} disabled={amount === null || amount === draft.price} loading={saving} />
+        <Button title="Voltar" variant="outline" onPress={onClose} disabled={saving} />
+      </View>
+    </Modal>
   );
 }
 
