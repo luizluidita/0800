@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ORDER_FIELDS, type Order } from '@/lib/orders';
+import { OFFER_ORDER_FIELDS, ORDER_FIELDS, proposer, type Order } from '@/lib/orders';
 import { supabase } from '@/lib/supabase';
 
 import { colors } from './ui';
 
 type Alert = { text: string; conversationId: string };
-type Seen = Pick<Order, 'status' | 'meet_place' | 'meet_day' | 'meet_time' | 'buyer_done_at' | 'seller_done_at'>;
+type Seen = Pick<Order, 'status' | 'meet_place' | 'meet_day' | 'meet_time' | 'buyer_done_at' | 'seller_done_at' | 'offer_revision'>;
 
 /**
  * Aviso no topo do app quando acontece algo num pedido de compra (com o app aberto):
@@ -27,13 +27,15 @@ export function OrderAlerts({ userId }: { userId: string }) {
 
   useEffect(() => {
     // O que já existia ao abrir o app não vira aviso; só o que mudar daqui pra frente
-    supabase
-      .from('orders')
-      .select(ORDER_FIELDS)
-      .in('status', ['pending', 'accepted'])
-      .then(({ data }) => {
-        for (const o of (data as Order[] | null) ?? []) seen.current.set(o.id, o);
-      });
+    const seed = async () => {
+      const query = (fields: string) => supabase.from('orders').select(fields).in('status', ['pending', 'accepted']);
+      let result = await query(OFFER_ORDER_FIELDS);
+      if (result.error) result = await query(ORDER_FIELDS);
+      for (const o of (result.data as unknown as Order[] | null) ?? []) {
+        if (!seen.current.has(o.id)) seen.current.set(o.id, o);
+      }
+    };
+    seed();
 
     const handle = (o: Order) => {
       // Uma ação no banco pode mudar o pedido mais de uma vez: espera assentar
@@ -57,11 +59,12 @@ export function OrderAlerts({ userId }: { userId: string }) {
       const title = l?.title ? `"${l.title}"` : 'seu anúncio';
 
       let text = '';
-      if (!before && o.status === 'pending' && !iAmBuyer)
-        text = `🛒 Novo pedido de compra: ${title}. Toque para responder.`;
-      else if (o.status === 'accepted' && before?.status === 'pending' && iAmBuyer)
-        text = `✅ Pedido aceito! ${title} está reservado para você. Combine a entrega.`;
-      else if (o.status === 'declined' && iAmBuyer) text = `Pedido não aceito: ${title}.`;
+      if (o.status === 'pending' && proposer(o) !== userId &&
+          (!before || (o.offer_revision ?? 0) !== (before.offer_revision ?? 0)))
+        text = `💬 Nova proposta: ${title}. Toque para responder.`;
+      else if (o.status === 'accepted' && before?.status === 'pending')
+        text = `✅ Proposta aceita! Combine a entrega de ${title}.`;
+      else if (o.status === 'declined') text = `Proposta recusada: ${title}.`;
       else if (o.status === 'canceled')
         text = iAmBuyer ? `🚫 O vendedor cancelou a reserva de ${title}.` : `🚫 O comprador desistiu de ${title}.`;
       else if (o.status === 'done') text = `🤝 Tá fechado! Negócio concluído: ${title}. Avalie no chat.`;

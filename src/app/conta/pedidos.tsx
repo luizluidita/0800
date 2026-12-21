@@ -6,7 +6,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, Empty, Loading, PriceTag } from '@/components/ui';
 import { useUserId } from '@/lib/auth';
 import { formatPrice, timeAgo } from '@/lib/format';
-import { meetingText, ORDER_FIELDS, ORDER_LABEL, type Order } from '@/lib/orders';
+import { meetingText, OFFER_ORDER_FIELDS, ORDER_FIELDS, ORDER_LABEL, proposer, type Order } from '@/lib/orders';
 import { photoUrl, supabase } from '@/lib/supabase';
 
 type Aba = 'compras' | 'vendas';
@@ -31,16 +31,14 @@ export default function Pedidos() {
 
   const load = useCallback(async () => {
     if (!userId) return;
-    const { data, error } = await supabase
-      .from('orders')
-      .select(
-        `${ORDER_FIELDS},listing:listings(title,photos),` +
-          'buyer:profiles!orders_buyer_id_fkey(name),seller:profiles!orders_seller_id_fkey(name)',
-      )
-      .order('updated_at', { ascending: false })
-      .limit(200);
-    setError(error ? 'Não deu para carregar os pedidos agora.' : '');
-    setRows((data as unknown as Row[]) ?? []);
+    const query = (fields: string) => supabase.from('orders').select(
+      `${fields},listing:listings(title,photos),` +
+        'buyer:profiles!orders_buyer_id_fkey(name),seller:profiles!orders_seller_id_fkey(name)',
+    ).order('updated_at', { ascending: false }).limit(200);
+    let result = await query(OFFER_ORDER_FIELDS);
+    if (result.error) result = await query(ORDER_FIELDS);
+    setError(result.error ? 'Não deu para carregar os pedidos agora.' : '');
+    setRows((result.data as unknown as Row[]) ?? []);
   }, [userId]);
 
   useFocusEffect(
@@ -51,7 +49,9 @@ export default function Pedidos() {
 
   if (!rows) return <Loading />;
   const mine = rows.filter((r) => (tab === 'compras' ? r.buyer_id === userId : r.seller_id === userId));
-  const pendingSales = rows.filter((r) => r.seller_id === userId && r.status === 'pending').length;
+  const waiting = (r: Row) => r.status === 'pending' && proposer(r) !== userId;
+  const pendingSales = rows.filter((r) => r.seller_id === userId && waiting(r)).length;
+  const pendingPurchases = rows.filter((r) => r.buyer_id === userId && waiting(r)).length;
 
   return (
     <FlatList
@@ -73,9 +73,10 @@ export default function Pedidos() {
                   style={[styles.tab, on && styles.tabOn]}>
                   <Text style={[styles.tabText, on && { color: colors.text, fontWeight: '800' }]}>
                     {t.label}
-                    {t.key === 'vendas' && pendingSales > 0
-                      ? ` · ${pendingSales} novo${pendingSales > 1 ? 's' : ''}`
-                      : ''}
+                    {(() => {
+                      const n = t.key === 'vendas' ? pendingSales : pendingPurchases;
+                      return n > 0 ? ` · ${n} a responder` : '';
+                    })()}
                   </Text>
                 </Pressable>
               );
@@ -104,7 +105,7 @@ export default function Pedidos() {
             <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <Text style={[styles.status, statusStyle(item.status)]}>
-                  {tab === 'vendas' && item.status === 'pending' ? 'Responder' : ORDER_LABEL[item.status]}
+                  {item.status === 'pending' ? (waiting(item) ? 'Responder' : 'Aguardando resposta') : ORDER_LABEL[item.status]}
                 </Text>
                 <Text style={styles.meta}>{timeAgo(item.updated_at)}</Text>
               </View>

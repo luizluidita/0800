@@ -17,12 +17,43 @@ export type Order = {
   buyer_done_at: string | null;
   seller_done_at: string | null;
   last_actor: string | null;
+  proposed_by?: string | null;
+  offer_revision?: number;
   created_at: string;
   updated_at: string;
 };
 
 export const ORDER_FIELDS =
   'id,listing_id,conversation_id,buyer_id,seller_id,price,status,meet_place,meet_day,meet_time,buyer_done_at,seller_done_at,last_actor,created_at,updated_at';
+
+export const OFFER_ORDER_FIELDS = `${ORDER_FIELDS},proposed_by,offer_revision`;
+
+export function proposer(o: Pick<Order, 'proposed_by' | 'buyer_id'>): string {
+  return o.proposed_by ?? o.buyer_id;
+}
+
+/** Aceita reais positivos com no máximo duas casas decimais, sem sinais ou agrupamento. */
+export function parseOfferPrice(raw: string): number | null {
+  const value = raw.trim();
+  if (!/^\d{1,9}(?:[,.]\d{1,2})?$/.test(value)) return null;
+  const amount = Number(value.replace(',', '.'));
+  return amount >= 0.01 && amount <= 999999999.99 ? amount : null;
+}
+
+export async function createOffer(conversationId: string, price: number) {
+  const { error } = await supabase.rpc('create_offer', { p_conversation_id: conversationId, p_price: price });
+  return error?.message ?? '';
+}
+
+export async function counterOffer(orderId: string, revision: number, price: number) {
+  const { error } = await supabase.rpc('counter_offer', { p_order_id: orderId, p_revision: revision, p_price: price });
+  return error?.message ?? '';
+}
+
+export async function answerOffer(orderId: string, revision: number, accept: boolean) {
+  const { error } = await supabase.rpc('answer_offer', { p_order_id: orderId, p_revision: revision, p_accept: accept });
+  return error?.message ?? '';
+}
 
 export const OPEN_STATUSES: OrderStatus[] = ['pending', 'accepted'];
 

@@ -7,12 +7,13 @@ import { colors, MenuCard, MenuRow, SectionTitle } from '@/components/ui';
 import { countFeatured, getProfileSummary, ratingText, type ProfileSummary } from '@/lib/account';
 import { useAdmin } from '@/lib/admin';
 import { useAuth } from '@/lib/auth';
+import { proposer } from '@/lib/orders';
 import { getLangPref, getThemePref, LANG_LABEL, THEME_LABEL } from '@/lib/prefs';
 import { signOut } from '@/lib/pwa';
 import { supabase } from '@/lib/supabase';
 import { isExpired, LISTING_SUMMARY_FIELDS, type ListingSummary } from '@/lib/types';
 
-type Counts = { active: number; featured: number; favorites: number; alerts: number; buying: number; toAnswer: number };
+type Counts = { active: number; featured: number; favorites: number; alerts: number; buying: number; toAnswer: number; counterToAnswer: number };
 
 export default function Conta() {
   const { session } = useAuth();
@@ -33,13 +34,21 @@ export default function Conta() {
         .maybeSingle()
         .then(({ data }) => setName(data?.name || session?.user.user_metadata?.full_name || ''));
       getProfileSummary(userId).then(setSummary);
+      const ordersQuery = async () => {
+        const result = await supabase.from('orders').select('buyer_id,seller_id,status,proposed_by').in('status', ['pending', 'accepted']);
+        if (result.error) {
+          const legacy = await supabase.from('orders').select('buyer_id,seller_id,status').in('status', ['pending', 'accepted']);
+          return legacy.data as { buyer_id: string; seller_id: string; status: string; proposed_by?: string | null }[] | null;
+        }
+        return result.data as { buyer_id: string; seller_id: string; status: string; proposed_by?: string | null }[] | null;
+      };
       Promise.all([
         supabase.from('listings').select(LISTING_SUMMARY_FIELDS).eq('user_id', userId),
         supabase.from('favorites').select('listing_id', { count: 'exact', head: true }),
         supabase.from('saved_searches').select('id', { count: 'exact', head: true }).eq('alert', true),
-        supabase.from('orders').select('buyer_id,seller_id,status').in('status', ['pending', 'accepted']),
+        ordersQuery(),
       ]).then(([mine, favs, alerts, orders]) => {
-        const open = (orders.data as { buyer_id: string; seller_id: string; status: string }[] | null) ?? [];
+        const open = orders ?? [];
         const list = (mine.data as ListingSummary[] | null) ?? [];
         setCounts({
           active: list.filter((l) => l.status === 'active' && !isExpired(l)).length,
@@ -47,7 +56,8 @@ export default function Conta() {
           favorites: favs.count ?? 0,
           alerts: alerts.count ?? 0,
           buying: open.filter((o) => o.buyer_id === userId).length,
-          toAnswer: open.filter((o) => o.seller_id === userId && o.status === 'pending').length,
+          toAnswer: open.filter((o) => o.seller_id === userId && o.status === 'pending' && proposer(o) !== userId).length,
+          counterToAnswer: open.filter((o) => o.buyer_id === userId && o.status === 'pending' && proposer(o) !== userId).length,
         });
       });
     }, [userId, session]),
@@ -104,7 +114,7 @@ export default function Conta() {
         <MenuRow
           first
           label="Minhas compras"
-          value={counts?.buying ? `${counts.buying} em andamento` : ''}
+          value={counts?.counterToAnswer ? `${counts.counterToAnswer} para responder` : counts?.buying ? `${counts.buying} em andamento` : ''}
           onPress={go('/conta/pedidos?aba=compras')}
         />
         <MenuRow label="Favoritos" value={counts ? String(counts.favorites) : ''} onPress={go('/favoritos')} />

@@ -51,6 +51,7 @@ type ChatListing = {
   status: ListingStatus;
   expires_at: string;
   reserved_at?: string | null;
+  is_seed?: boolean;
 };
 
 // "Hoje", "Ontem" ou a data, para separar as mensagens por dia
@@ -85,6 +86,7 @@ export default function Chat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [title, setTitle] = useState('Conversa');
   const [listing, setListing] = useState<ChatListing | null>(null);
+  const [buyerId, setBuyerId] = useState('');
   const [text, setText] = useState('');
   const [otherName, setOtherName] = useState('');
   // Muda quando chega um aviso de pedido: a caixa do pedido recarrega
@@ -102,7 +104,7 @@ export default function Chat() {
       supabase
         .from('conversations')
         .select(
-          'buyer_id,listing:listings(id,title,price,photos,status,expires_at,reserved_at),' +
+          'buyer_id,listing:listings(id,title,price,photos,status,expires_at,reserved_at,is_seed),' +
             'buyer:profiles!conversations_buyer_id_fkey(name),seller:profiles!conversations_seller_id_fkey(name)',
         )
         .eq('id', id)
@@ -120,6 +122,7 @@ export default function Chat() {
           setTitle(other || c.listing?.title || 'Conversa');
           setOtherName(other || (iAmBuyer ? 'o vendedor' : 'o comprador'));
           setListing(c.listing);
+          setBuyerId(c.buyer_id);
         });
     loadHeader();
     reloadListing.current = loadHeader;
@@ -174,7 +177,7 @@ export default function Chat() {
           table: 'orders',
           filter: `conversation_id=eq.${id}`,
         },
-        () => setOrderKey((k) => k + 1),
+        () => { setOrderKey((k) => k + 1); reloadListing.current(); },
       )
       .subscribe();
 
@@ -278,8 +281,11 @@ export default function Chat() {
         </Text>
       )}
       <OrderPanel
+        key={id}
         conversationId={id}
         userId={userId}
+        isBuyer={!!userId && userId === buyerId}
+        canNegotiate={!!listing && listing.is_seed === false && listing.status === 'active' && !isExpired(listing) && !listing.reserved_at}
         otherName={otherName || 'a outra pessoa'}
         refreshKey={orderKey}
         onChanged={() => reloadListing.current()}
