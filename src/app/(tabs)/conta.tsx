@@ -67,7 +67,7 @@ export default function Conta() {
           <Text style={styles.muted}>{summary ? ratingText(summary) : ' '}</Text>
         </View>
         <Pressable onPress={go(`/perfil/${userId}`)} hitSlop={8} style={styles.link}>
-          <Text style={styles.linkText}>Ver perfil</Text>
+          <Text style={styles.linkText}>Minha vitrine</Text>
         </Pressable>
       </View>
 
@@ -85,7 +85,8 @@ export default function Conta() {
 
       <SectionTitle>VENDER</SectionTitle>
       <MenuCard>
-        <MenuRow first label="Meus anúncios" value={counts ? String(counts.active) : ''} onPress={go('/conta/meus-anuncios')} />
+        <MenuRow first label="Minha vitrine comercial" onPress={go(`/perfil/${userId}`)} />
+        <MenuRow label="Meus anúncios" value={counts ? String(counts.active) : ''} onPress={go('/conta/meus-anuncios')} />
         <MenuRow
           label="Pedidos recebidos"
           value={counts?.toAnswer ? `🛒 ${counts.toAnswer} para responder` : ''}

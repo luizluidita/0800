@@ -57,7 +57,6 @@ function RootNavigator() {
         <Stack.Protected guard={!!session}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="chat/[id]" options={{ title: 'Conversa' }} />
-          <Stack.Screen name="perfil/[id]" options={{ title: 'Perfil' }} />
           <Stack.Screen name="conta/meus-anuncios" options={{ title: 'Meus anúncios' }} />
           <Stack.Screen name="conta/editar/[id]" options={{ title: 'Editar anúncio' }} />
           <Stack.Screen name="conta/destacar/[id]" options={{ title: 'Destacar' }} />
@@ -82,6 +81,7 @@ function RootNavigator() {
 
         {/* Link de anúncio abre para qualquer pessoa, mesmo sem conta */}
         <Stack.Screen name="anuncio/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="perfil/[id]" options={{ title: 'Vitrine comercial' }} />
 
         <Stack.Protected guard={!session}>
           <Stack.Screen name="entrar" options={{ headerShown: false }} />

@@ -236,7 +236,6 @@ export default function Anuncio() {
   }
 
   function openProfile() {
-    if (!userId) return needLogin();
     router.push(`/perfil/${listing.user_id}` as never);
   }
 
@@ -546,7 +545,7 @@ export default function Anuncio() {
                   <Text style={styles.aboutLine}>📍 {listing.seller?.city || listing.city}</Text>
                 </View>
 
-                <Button title="Ver perfil do anunciante" variant="outline" onPress={openProfile} />
+                <Button title="Ver vitrine do anunciante" variant="outline" onPress={openProfile} />
 
                 <View style={styles.divider} />
 
