@@ -76,7 +76,7 @@ export function OrderPanel({ conversationId, userId, otherName, isBuyer, canNego
     onChanged?.();
     return err;
   }
-  const offerSheet = (
+  const offerSheet = offerDraft && (
     <OfferSheet draft={offerDraft} onClose={() => setOfferDraft(null)} onSave={saveOffer} />
   );
   const startOffer = () => setOfferDraft({});
@@ -316,7 +316,7 @@ export function OrderPanel({ conversationId, userId, otherName, isBuyer, canNego
 }
 
 function OfferSheet({ draft, onClose, onSave }: {
-  draft: { orderId?: string; revision?: number; price?: number } | null;
+  draft: { orderId?: string; revision?: number; price?: number };
   onClose: () => void;
   onSave: (price: number) => Promise<string>;
 }) {
@@ -324,7 +324,6 @@ function OfferSheet({ draft, onClose, onSave }: {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  useEffect(() => { setValue(''); setError(''); }, [draft]);
   const amount = parseOfferPrice(value);
   async function save() {
     if (amount === null) return;
@@ -334,11 +333,11 @@ function OfferSheet({ draft, onClose, onSave }: {
     finally { setSaving(false); }
   }
   return (
-    <Modal visible={draft !== null} transparent animationType="slide" onRequestClose={() => { if (!saving) onClose(); }}>
+    <Modal visible transparent animationType="slide" onRequestClose={() => { if (!saving) onClose(); }}>
       <Pressable style={sheet.backdrop} onPress={() => { if (!saving) onClose(); }} />
       <View style={[sheet.card, { paddingBottom: insets.bottom + 16, gap: 12 }]}>
-        <Text style={sheet.title}>{draft?.orderId ? 'Fazer contraproposta' : 'Fazer oferta'}</Text>
-        {draft?.price !== undefined && <Text style={sheet.hint}>Proposta atual: {formatPrice(draft.price)}</Text>}
+        <Text style={sheet.title}>{draft.orderId ? 'Fazer contraproposta' : 'Fazer oferta'}</Text>
+        {draft.price !== undefined && <Text style={sheet.hint}>Proposta atual: {formatPrice(draft.price)}</Text>}
         <Text style={sheet.hint}>O valor só será combinado se a outra pessoa aceitar. Pagamento na entrega.</Text>
         <TextInput value={value} onChangeText={setValue} placeholder="Valor em R$ (ex.: 1500,00)"
           accessibilityLabel="Valor da proposta em reais" placeholderTextColor={colors.muted}
@@ -346,7 +345,7 @@ function OfferSheet({ draft, onClose, onSave }: {
         {value.trim() !== '' && amount === null && <Text style={styles.error}>Informe um valor positivo com até duas casas decimais.</Text>}
         {!!error && <Text style={styles.error}>{error}</Text>}
         <Button title={amount === null ? 'Enviar proposta' : `Enviar ${formatPrice(amount)}`}
-          onPress={save} disabled={amount === null || amount === draft?.price} loading={saving} />
+          onPress={save} disabled={amount === null || amount === draft.price} loading={saving} />
         <Button title="Voltar" variant="outline" onPress={onClose} disabled={saving} />
       </View>
     </Modal>
