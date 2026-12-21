@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Bucket, ListingStats } from '@/lib/account';
-import { formatPrice } from '@/lib/format';
+import { formatListingPrice, formatPrice } from '@/lib/format';
 import { photoUrl } from '@/lib/supabase';
-import { BUMP_PRICE, daysLeft, isFeatured, type ListingSummary } from '@/lib/types';
+import { BUMP_PRICE, daysLeft, isFeatured, listingClosedLabel, type ListingSummary } from '@/lib/types';
 
 import { colors, PriceTag } from './ui';
 
@@ -34,7 +34,7 @@ export function MyListingCard({ item, bucket, stats, onAction, hideMenu }: Props
       : bucket === 'expirados'
         ? 'Expirou'
         : item.status === 'sold'
-          ? 'Vendido'
+          ? listingClosedLabel(item.listing_type)
           : 'Pausado',
     bucket === 'publicados' && item.reserved_at ? '🔒 Reservado' : null,
     stats ? `${stats.views} ${stats.views === 1 ? 'visita' : 'visitas'}` : null,
@@ -64,7 +64,7 @@ export function MyListingCard({ item, bucket, stats, onAction, hideMenu }: Props
           <Text style={styles.title} numberOfLines={2}>
             {item.title}
           </Text>
-          <PriceTag>{formatPrice(item.price)}</PriceTag>
+          <PriceTag>{formatListingPrice(item)}</PriceTag>
           <Text style={styles.stats}>{statsLine}</Text>
         </View>
       </Pressable>
@@ -102,7 +102,7 @@ export function MyListingCard({ item, bucket, stats, onAction, hideMenu }: Props
           {item.status === 'active' && bucket === 'publicados' && (
             <MenuItem label="⏸️  Pausar" onPress={() => onAction('pause', item)} />
           )}
-          {item.status !== 'sold' && <MenuItem label="✅  Marcar como vendido" onPress={() => onAction('sold', item)} />}
+          {item.status !== 'sold' && <MenuItem label={`✅  Marcar como ${listingClosedLabel(item.listing_type).toLowerCase()}`} onPress={() => onAction('sold', item)} />}
           <MenuItem
             danger
             label={confirmDelete ? 'Toque de novo para apagar de vez' : '🗑️  Apagar anúncio'}

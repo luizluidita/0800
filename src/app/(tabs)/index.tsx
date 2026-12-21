@@ -11,7 +11,7 @@ import { useUserId } from '@/lib/auth';
 import { GROUPS, groupIds, type GroupKey } from '@/lib/category-groups';
 import { parsePrice } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
-import { LISTING_SUMMARY_FIELDS, type Category, type ListingSummary } from '@/lib/types';
+import { LISTING_SUMMARY_FIELDS, LISTING_TYPES, type Category, type ListingSummary, type ListingType } from '@/lib/types';
 
 type Sort = 'recent' | 'cheap' | 'expensive';
 
@@ -21,7 +21,7 @@ const SORTS: { key: Sort; label: string }[] = [
   { key: 'expensive', label: 'Maior preço' },
 ];
 
-type Params = { q?: string; cat?: string; cidade?: string; min?: string; max?: string };
+type Params = { q?: string; cat?: string; cidade?: string; min?: string; max?: string; tipo?: string };
 
 export default function Inicio() {
   const mode = useViewMode();
@@ -43,6 +43,8 @@ export default function Inicio() {
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [sort, setSort] = useState<Sort>('recent');
+  const [listingType, setListingType] = useState<ListingType | null>(null);
+  const canFilterPrice = listingType === null || listingType === 'sale';
 
   // Veio de uma busca salva: aplica os filtros dela
   useEffect(() => {
@@ -51,20 +53,24 @@ export default function Inicio() {
     setQuery(params.q ?? '');
     setCategoryId(params.cat ? Number(params.cat) : null);
     setGroup(null);
+    const savedType = LISTING_TYPES.find((t) => t.value === params.tipo)?.value ?? null;
+    setListingType(savedType);
+    setSort('recent');
     setCity(params.cidade ?? '');
     setMinPrice(params.min ?? '');
     setMaxPrice(params.max ?? '');
     if (params.cidade || params.min || params.max) setShowFilters(true);
-  }, [params.q, params.cat, params.cidade, params.min, params.max]);
+  }, [params.q, params.cat, params.cidade, params.min, params.max, params.tipo]);
 
   async function saveSearch() {
     if (!userId) return;
     const { error } = await supabase.from('saved_searches').insert({
       query: query.trim(),
       category_id: categoryId,
+      listing_type: listingType ?? (sort !== 'recent' ? 'sale' : null),
       city: city.trim() || null,
-      min_price: parsePrice(minPrice),
-      max_price: parsePrice(maxPrice),
+      min_price: canFilterPrice ? parsePrice(minPrice) : null,
+      max_price: canFilterPrice ? parsePrice(maxPrice) : null,
     });
     setSaved(error ? `Não deu para salvar: ${error.message}` : 'Busca salva! Veja em Conta › Buscas salvas.');
     setTimeout(() => setSaved(''), 4000);
@@ -82,8 +88,8 @@ export default function Inicio() {
     setError('');
     const now = new Date().toISOString();
     const term = query.replace(/[,()%*]/g, ' ').trim();
-    const min = parsePrice(minPrice);
-    const max = parsePrice(maxPrice);
+    const min = canFilterPrice ? parsePrice(minPrice) : null;
+    const max = canFilterPrice ? parsePrice(maxPrice) : null;
 
     // Mesmos filtros para a lista normal e para os destaques
     const base = () => {
@@ -93,6 +99,8 @@ export default function Inicio() {
       if (categoryId) q = q.eq('category_id', categoryId);
       else if (group) q = q.in('category_id', groupIds(group, categories));
       if (city.trim()) q = q.ilike('city', `%${city.trim()}%`);
+      if (listingType) q = q.eq('listing_type', listingType);
+      else if (min !== null || max !== null || sort !== 'recent') q = q.eq('listing_type', 'sale');
       if (min !== null) q = q.gte('price', min);
       if (max !== null) q = q.lte('price', max);
       return q;
@@ -116,7 +124,7 @@ export default function Inicio() {
     const rest = ((res.data as ListingSummary[] | null) ?? []).filter((l) => !topIds.has(l.id));
     setItems([...top, ...rest]);
     setLoading(false);
-  }, [query, categoryId, group, categories, city, minPrice, maxPrice, sort]);
+  }, [query, categoryId, group, categories, city, minPrice, maxPrice, sort, listingType, canFilterPrice]);
 
   // Recarrega ao voltar para a aba (ex.: depois de publicar um anúncio)
   useFocusEffect(
@@ -126,7 +134,7 @@ export default function Inicio() {
   );
 
   const selectedCat = categoryId !== null ? categories.find((c) => c.id === categoryId) : undefined;
-  const filtering = !!query.trim() || categoryId !== null || group !== null || !!city.trim() || !!minPrice || !!maxPrice;
+  const filtering = sort !== 'recent' || listingType !== null || !!query.trim() || categoryId !== null || group !== null || !!city.trim() || !!minPrice || !!maxPrice;
 
   function clearFilters() {
     setText('');
@@ -136,6 +144,17 @@ export default function Inicio() {
     setCity('');
     setMinPrice('');
     setMaxPrice('');
+    setListingType(null);
+    setSort('recent');
+  }
+
+  function pickListingType(type: ListingType | null) {
+    setListingType(type);
+    if (type && type !== 'sale') {
+      setMinPrice('');
+      setMaxPrice('');
+      setSort('recent');
+    }
   }
 
   function pickGroup(key: GroupKey | null) {
@@ -186,6 +205,13 @@ export default function Inicio() {
         ))}
       </ScrollView>
 
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cats}>
+        <Chip label="Todos os tipos" selected={listingType === null} onPress={() => pickListingType(null)} />
+        {LISTING_TYPES.map((t) => (
+          <Chip key={t.value} label={t.filterLabel} selected={listingType === t.value} onPress={() => pickListingType(t.value)} />
+        ))}
+      </ScrollView>
+
       {!filtering && (
         <>
           <HomeBanners />
@@ -210,7 +236,7 @@ export default function Inicio() {
       {showFilters && (
         <View style={styles.filters}>
           <TextInput style={styles.small} placeholderTextColor={colors.muted} placeholder="Cidade" value={city} onChangeText={setCity} />
-          <View style={{ flexDirection: 'row', gap: 8 }}>
+          {canFilterPrice && <View style={{ flexDirection: 'row', gap: 8 }}>
             <TextInput
               style={[styles.small, { flex: 1 }]}
               placeholderTextColor={colors.muted}
@@ -227,15 +253,16 @@ export default function Inicio() {
               value={maxPrice}
               onChangeText={setMaxPrice}
             />
-          </View>
+          </View>}
+          {canFilterPrice && listingType === null && <Text style={styles.filterHint}>Filtros e ordenação por preço se aplicam somente às vendas.</Text>}
           <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-            {SORTS.map((s) => (
+            {SORTS.filter((s) => canFilterPrice || s.key === 'recent').map((s) => (
               <Chip key={s.key} label={s.label} selected={sort === s.key} onPress={() => setSort(s.key)} />
             ))}
           </View>
         </View>
       )}
-      {(!!query.trim() || categoryId !== null || !!city.trim() || !!minPrice || !!maxPrice) && (
+      {(sort !== 'recent' || listingType !== null || !!query.trim() || categoryId !== null || !!city.trim() || !!minPrice || !!maxPrice) && (
         <View style={styles.saveRow}>
           <Pressable onPress={saveSearch} style={styles.saveBtn}>
             <Text style={styles.saveText}>🔔 Salvar busca</Text>
@@ -337,6 +364,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   saveText: { color: colors.primaryText, fontWeight: '700', fontSize: 14 },
+  filterHint: { color: colors.muted, fontSize: 12 },
   filters: { gap: 8, marginHorizontal: 16, padding: 12, backgroundColor: colors.card, borderRadius: 12 },
   small: {
     borderWidth: 1,

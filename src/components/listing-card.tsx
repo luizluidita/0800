@@ -2,10 +2,10 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { formatPrice, timeAgo } from '@/lib/format';
+import { formatListingPrice, timeAgo } from '@/lib/format';
 import { photoUrl } from '@/lib/supabase';
 import type { ViewMode } from '@/lib/prefs';
-import { isExpired, isFeatured, type ListingSummary } from '@/lib/types';
+import { isExpired, isFeatured, listingClosedLabel, type ListingSummary } from '@/lib/types';
 
 import { colors, PriceTag } from './ui';
 
@@ -16,7 +16,7 @@ export function ListingCard({ item, mode = 'lista' }: { item: ListingSummary; mo
   const cover = photoUrl(item.photos[0]);
   // Ex.: nos Favoritos, um anúncio que já foi vendido, pausado ou venceu
   const badge =
-    item.status !== 'active' ? STATUS_LABEL[item.status] : isExpired(item) ? 'Expirado' : item.reserved_at ? 'Reservado' : '';
+    item.status === 'sold' ? listingClosedLabel(item.listing_type) : item.status !== 'active' ? STATUS_LABEL[item.status] : isExpired(item) ? 'Expirado' : item.reserved_at ? 'Reservado' : '';
   return (
     <Pressable
       onPress={() => router.push(`/anuncio/${item.id}`)}
@@ -33,7 +33,7 @@ export function ListingCard({ item, mode = 'lista' }: { item: ListingSummary; mo
         <Text numberOfLines={2} style={[styles.title, grid && { fontSize: 14 }]}>
           {item.title}
         </Text>
-        <PriceTag size={grid ? 15 : 16}>{formatPrice(item.price)}</PriceTag>
+        <PriceTag size={grid ? 15 : 16}>{formatListingPrice(item)}</PriceTag>
         <Text style={styles.meta} numberOfLines={1}>
           {grid
             ? item.neighborhood || item.city
@@ -110,7 +110,7 @@ export function MiniCard({ item }: { item: ListingSummary }) {
         <Text numberOfLines={2} style={mini.title}>
           {item.title}
         </Text>
-        <PriceTag size={14}>{formatPrice(item.price)}</PriceTag>
+        <PriceTag size={14}>{formatListingPrice(item)}</PriceTag>
         <Text numberOfLines={1} style={styles.meta}>
           {item.city}
         </Text>

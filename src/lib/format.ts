@@ -1,7 +1,15 @@
+import type { ListingType } from './types';
+
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
 export function formatPrice(value: number | string): string {
   return brl.format(Number(value));
+}
+
+export function formatListingPrice(item: { listing_type: ListingType; price: number | string }): string {
+  if (item.listing_type === 'donation') return 'Grátis · Doação';
+  if (item.listing_type === 'trade') return 'Troca';
+  return formatPrice(item.price);
 }
 
 /** "1.234,56" ou "1234.56" → 1234.56 */

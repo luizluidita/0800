@@ -7,12 +7,12 @@ import { colors, Empty, Loading } from '@/components/ui';
 import { bucketOf, getMyStats, type Bucket, type ListingStats } from '@/lib/account';
 import { useUserId } from '@/lib/auth';
 import { PHOTO_BUCKET, supabase } from '@/lib/supabase';
-import { LISTING_SUMMARY_FIELDS, type ListingSummary } from '@/lib/types';
+import { LISTING_SUMMARY_FIELDS, listingClosedLabel, type ListingSummary } from '@/lib/types';
 
 const TABS: { key: Bucket; label: string }[] = [
   { key: 'publicados', label: 'Publicados' },
   { key: 'expirados', label: 'Expirados' },
-  { key: 'vendidos', label: 'Vendidos e pausados' },
+  { key: 'vendidos', label: 'Encerrados e pausados' },
 ];
 
 export default function MeusAnuncios() {
@@ -73,8 +73,8 @@ export default function MeusAnuncios() {
       setMessage(
         {
           relist: 'Pronto! O anúncio voltou ao ar por mais 30 dias, grátis.',
-          pause: 'Anúncio pausado. Ele está em "Vendidos e pausados".',
-          sold: 'Parabéns pela venda! 🎉',
+          pause: 'Anúncio pausado. Ele está em "Encerrados e pausados".',
+          sold: `Anúncio marcado como ${listingClosedLabel(item.listing_type).toLowerCase()}! 🎉`,
           reactivate: 'Anúncio reativado.',
           delete: 'Anúncio apagado.',
         }[action],
@@ -162,7 +162,7 @@ export default function MeusAnuncios() {
             ? 'Nenhum anúncio no ar. Toque em Anunciar, lá embaixo, para publicar grátis.'
             : tab === 'expirados'
               ? 'Nenhum anúncio expirado.'
-              : 'Nada vendido ou pausado por enquanto.'}
+              : 'Nenhum anúncio encerrado ou pausado por enquanto.'}
         </Empty>
       }
     />

@@ -1,11 +1,27 @@
 export type Category = { id: number; name: string; slug: string; icon: string };
 
 export type ListingStatus = 'active' | 'paused' | 'sold';
+export type ListingType = 'sale' | 'donation' | 'trade';
+export const LISTING_TYPES: { value: ListingType; label: string; filterLabel: string }[] = [
+  { value: 'sale', label: 'Venda', filterLabel: 'Vendas' },
+  { value: 'donation', label: 'Doação', filterLabel: 'Doações' },
+  { value: 'trade', label: 'Troca', filterLabel: 'Trocas' },
+];
+
+export function listingTypeLabel(type: ListingType): string {
+  return LISTING_TYPES.find((t) => t.value === type)?.label ?? 'Venda';
+}
+
+export function listingClosedLabel(type: ListingType): string {
+  return type === 'donation' ? 'Doado' : type === 'trade' ? 'Trocado' : 'Vendido';
+}
+
 
 export type ListingSummary = {
   id: string;
   title: string;
   price: number;
+  listing_type: ListingType;
   city: string;
   neighborhood: string | null;
   photos: string[];
@@ -17,7 +33,7 @@ export type ListingSummary = {
 };
 
 export const LISTING_SUMMARY_FIELDS =
-  'id,title,price,city,neighborhood,photos,status,created_at,expires_at,featured_until,reserved_at';
+  'id,title,price,listing_type,city,neighborhood,photos,status,created_at,expires_at,featured_until,reserved_at';
 
 /** Planos de destaque e subida (preços do plano do Tá Fechado). */
 export const FEATURE_PLANS = [

@@ -9,7 +9,7 @@ import { Button, Chip, colors, Field, Loading } from '@/components/ui';
 import { useUserId } from '@/lib/auth';
 import { parsePrice } from '@/lib/format';
 import { photoUrl, PHOTO_BUCKET, supabase } from '@/lib/supabase';
-import type { Category } from '@/lib/types';
+import { LISTING_TYPES, type Category, type ListingType } from '@/lib/types';
 
 const MAX_PHOTOS = 6;
 
@@ -35,6 +35,7 @@ export function ListingForm({ editId }: { editId?: string }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
+  const [listingType, setListingType] = useState<ListingType>('sale');
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [condition, setCondition] = useState<'new' | 'used'>('used');
   const [city, setCity] = useState('');
@@ -57,7 +58,7 @@ export function ListingForm({ editId }: { editId?: string }) {
     if (editId) {
       supabase
         .from('listings')
-        .select('title,description,price,category_id,condition,city,neighborhood,photos')
+        .select('title,description,price,listing_type,category_id,condition,city,neighborhood,photos')
         .eq('id', editId)
         .single()
         .then(({ data, error }) => {
@@ -66,7 +67,8 @@ export function ListingForm({ editId }: { editId?: string }) {
           } else {
             setTitle(data.title);
             setDescription(data.description ?? '');
-            setPrice(String(data.price).replace('.', ','));
+            setListingType(data.listing_type as ListingType);
+            setPrice(data.listing_type === 'sale' ? String(data.price).replace('.', ',') : '');
             setCategoryId(data.category_id);
             setCondition(data.condition);
             setCity(data.city);
@@ -115,10 +117,13 @@ export function ListingForm({ editId }: { editId?: string }) {
 
   async function save() {
     setMessage('');
-    const value = parsePrice(price);
+    const value = listingType === 'sale' ? parsePrice(price) : 0;
     if (!userId) return;
     if (title.trim().length < 3) return setMessage('Escreva um título com pelo menos 3 letras.');
-    if (value === null) return setMessage('Informe o preço.');
+    if (value === null || (listingType === 'sale' && (price.includes('-') || value < 0 || value > 9999999999.99)))
+      return setMessage('Informe um preço válido em reais.');
+    if (listingType === 'trade' && !description.trim()) return setMessage('Descreva o produto e o que aceita em troca.');
+    if (description.trim().length > 4000) return setMessage('A descrição deve ter até 4.000 caracteres.');
     if (!categoryId) return setMessage('Escolha uma categoria.');
     if (!city.trim()) return setMessage('Informe a cidade.');
 
@@ -143,6 +148,7 @@ export function ListingForm({ editId }: { editId?: string }) {
         title: title.trim(),
         description: description.trim(),
         price: value,
+        listing_type: listingType,
         category_id: categoryId,
         condition,
         city: city.trim(),
@@ -171,6 +177,7 @@ export function ListingForm({ editId }: { editId?: string }) {
       setTitle('');
       setDescription('');
       setPrice('');
+      setListingType('sale');
       setNeighborhood('');
       setCategoryId(null);
       router.push(`/anuncio/${data.id}?novo=1` as never);
@@ -207,16 +214,27 @@ export function ListingForm({ editId }: { editId?: string }) {
         </View>
       )}
 
+      <Text style={styles.section}>Tipo de anúncio</Text>
+      <View style={styles.wrap}>
+        {LISTING_TYPES.map((t) => (
+          <Chip key={t.value} label={t.label} selected={listingType === t.value} onPress={() => { setListingType(t.value); setMessage(''); }} />
+        ))}
+      </View>
       <Field label="Título" value={title} onChangeText={setTitle} maxLength={90} placeholder="Ex.: Bicicleta aro 29" />
       <Field
-        label="Descrição"
+        label={listingType === 'trade' ? 'Descrição e o que aceita em troca' : 'Descrição'}
         value={description}
         onChangeText={setDescription}
         multiline
+        maxLength={4000}
         style={[styles.multiline]}
-        placeholder="Estado, tempo de uso, defeitos, o que acompanha, contatos..."
+        placeholder={listingType === 'trade' ? 'Descreva o item e o que procura em troca.' : 'Estado, tempo de uso, defeitos, o que acompanha...'}
       />
-      <Field label="Preço (R$)" value={price} onChangeText={setPrice} keyboardType="numeric" placeholder="0,00" />
+      {listingType === 'sale' ? (
+        <Field label="Preço (R$)" value={price} onChangeText={setPrice} keyboardType="numeric" placeholder="0,00" />
+      ) : (
+        <Text style={styles.hint}>{listingType === 'donation' ? 'Doação gratuita, sem cobrança ao interessado.' : 'Combine os itens da troca pelo chat, sem informar preço.'}</Text>
+      )}
 
       <Text style={styles.section}>Categoria</Text>
       {!!categoriesError && <Text style={{ color: colors.danger }}>{categoriesError}</Text>}

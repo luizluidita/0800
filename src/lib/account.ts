@@ -38,7 +38,7 @@ export function countFeatured(list: ListingSummary[]): number {
 }
 
 export function ratingText(s: ProfileSummary): string {
-  const sold = `${s.sold} ${s.sold === 1 ? 'vendido' : 'vendidos'}`;
+  const sold = `${s.sold} ${s.sold === 1 ? 'negócio concluído' : 'negócios concluídos'}`;
   if (!s.reviews || s.rating == null) return `Ainda sem avaliações · ${sold}`;
   return `★ ${s.rating.toFixed(1).replace('.', ',')} (${s.reviews}) · ${sold}`;
 }

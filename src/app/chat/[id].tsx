@@ -18,9 +18,9 @@ import { OrderPanel } from '@/components/order-panel';
 import { ReviewBox } from '@/components/review-box';
 import { colors, PriceTag } from '@/components/ui';
 import { useUserId } from '@/lib/auth';
-import { formatPrice } from '@/lib/format';
+import { formatListingPrice } from '@/lib/format';
 import { photoUrl, supabase } from '@/lib/supabase';
-import { isExpired, type ListingStatus } from '@/lib/types';
+import { isExpired, listingClosedLabel, type ListingStatus, type ListingType } from '@/lib/types';
 import { refreshUnread } from '@/lib/unread';
 
 type Message = {
@@ -47,6 +47,7 @@ type ChatListing = {
   id: string;
   title: string;
   price: number;
+  listing_type: ListingType;
   photos: string[];
   status: ListingStatus;
   expires_at: string;
@@ -102,7 +103,7 @@ export default function Chat() {
       supabase
         .from('conversations')
         .select(
-          'buyer_id,listing:listings(id,title,price,photos,status,expires_at,reserved_at),' +
+          'buyer_id,listing:listings(id,title,price,listing_type,photos,status,expires_at,reserved_at),' +
             'buyer:profiles!conversations_buyer_id_fkey(name),seller:profiles!conversations_seller_id_fkey(name)',
         )
         .eq('id', id)
@@ -229,7 +230,7 @@ export default function Chat() {
   const listingNote = !listing
     ? ''
     : listing.status === 'sold'
-      ? 'Vendido'
+      ? listingClosedLabel(listing.listing_type)
       : listing.status === 'paused'
         ? 'Pausado'
         : isExpired(listing)
@@ -265,7 +266,7 @@ export default function Chat() {
               {listing.title}
             </Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <PriceTag size={13}>{formatPrice(listing.price)}</PriceTag>
+              <PriceTag size={13}>{formatListingPrice(listing)}</PriceTag>
               {!!listingNote && <Text style={styles.listingNote}>{listingNote}</Text>}
             </View>
           </View>

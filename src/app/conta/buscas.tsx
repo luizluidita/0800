@@ -13,7 +13,7 @@ export default function BuscasSalvas() {
   const load = useCallback(async () => {
     const { data } = await supabase
       .from('saved_searches')
-      .select('id,query,category_id,city,min_price,max_price,alert,last_seen_at,category:categories(name,icon)')
+      .select('id,query,category_id,listing_type,city,min_price,max_price,alert,last_seen_at,category:categories(name,icon)')
       .order('created_at', { ascending: false });
     const list = (data as unknown as SavedSearch[]) ?? [];
     const fresh = await Promise.all(list.map((s) => (s.alert ? countNew(s) : Promise.resolve(0))));
@@ -34,6 +34,7 @@ export default function BuscasSalvas() {
         q: s.query,
         cat: s.category_id ? String(s.category_id) : '',
         cidade: s.city ?? '',
+        tipo: s.listing_type ?? '',
         min: s.min_price != null ? String(s.min_price) : '',
         max: s.max_price != null ? String(s.max_price) : '',
       },

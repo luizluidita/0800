@@ -22,11 +22,11 @@ import { MiniCard } from '@/components/listing-card';
 import { Button, Chip, colors, Empty, Loading, PriceTag } from '@/components/ui';
 import { getProfileSummary, type ProfileSummary } from '@/lib/account';
 import { useUserId } from '@/lib/auth';
-import { formatPrice, plural } from '@/lib/format';
+import { formatListingPrice, plural } from '@/lib/format';
 import { buyVerb, createOrder, OPEN_STATUSES, type OrderStatus } from '@/lib/orders';
 import { addRecentListing, getRecentListings } from '@/lib/prefs';
 import { photoUrl, PHOTO_BUCKET, supabase } from '@/lib/supabase';
-import { daysLeft, LISTING_SUMMARY_FIELDS, type ListingStatus, type ListingSummary } from '@/lib/types';
+import { daysLeft, LISTING_SUMMARY_FIELDS, listingClosedLabel, listingTypeLabel, type ListingStatus, type ListingSummary, type ListingType } from '@/lib/types';
 
 type Listing = {
   id: string;
@@ -35,6 +35,7 @@ type Listing = {
   title: string;
   description: string;
   price: number;
+  listing_type: ListingType;
   condition: 'new' | 'used';
   city: string;
   neighborhood: string | null;
@@ -65,7 +66,7 @@ export default function Anuncio() {
   const [busy, setBusy] = useState(false);
   // Acabou de publicar: avisa que deu certo
   const [message, setMessage] = useState(
-    novo ? '🎉 Anúncio publicado! Ele já aparece na busca. Compartilhe o link para vender mais rápido.' : '',
+    novo ? '🎉 Anúncio publicado! Ele já aparece na busca. Compartilhe o link com outras pessoas.' : '',
   );
   const [reporting, setReporting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -88,7 +89,7 @@ export default function Anuncio() {
     const { data, error } = await supabase
       .from('listings')
       .select(
-        'id,user_id,category_id,title,description,price,condition,city,neighborhood,photos,status,created_at,expires_at,reserved_at',
+        'id,user_id,category_id,title,description,price,listing_type,condition,city,neighborhood,photos,status,created_at,expires_at,reserved_at',
       )
       .eq('id', id)
       .maybeSingle();
@@ -149,7 +150,7 @@ export default function Anuncio() {
         });
     } else setRecent([]);
 
-    if (userId) {
+    if (userId && listing.listing_type === 'sale') {
       supabase
         .from('orders')
         .select('conversation_id,status,buyer_id')
@@ -167,6 +168,11 @@ export default function Anuncio() {
           setMyOrder(list.find((r) => r.buyer_id === userId) ?? null);
           setOwnerOrders(listing.user_id === userId ? list.filter((r) => r.status === 'pending').length : 0);
         });
+    } else {
+      setMyOrder(null);
+      setOwnerOrders(0);
+    }
+    if (userId) {
       const fav = await supabase.from('favorites').select('listing_id').eq('listing_id', id).maybeSingle();
       setFavorite(!!fav.data);
     }
@@ -206,6 +212,8 @@ export default function Anuncio() {
 
   const listing = item;
   const isOwner = listing.user_id === userId;
+  const isSale = listing.listing_type === 'sale';
+  const closedLabel = listingClosedLabel(listing.listing_type);
   const sellerName = listing.seller?.name || 'Usuário do Tá Fechado';
   const sellerSince = listing.seller
     ? new Date(listing.seller.created_at).toLocaleDateString('pt-BR', {
@@ -218,7 +226,7 @@ export default function Anuncio() {
   // Comprador abriu um anúncio que não está mais à venda (ex.: pelos Favoritos ou por um link antigo)
   const unavailable =
     listing.status === 'sold'
-      ? 'Este anúncio já foi vendido.'
+      ? `Este anúncio já foi ${closedLabel.toLowerCase()}.`
       : listing.status === 'paused'
         ? 'O anunciante pausou este anúncio por enquanto.'
         : expired
@@ -242,7 +250,7 @@ export default function Anuncio() {
 
   async function share() {
     const url = adLink(id);
-    const text = `${listing.title} por ${formatPrice(listing.price)} no Tá Fechado`;
+    const text = `${listing.title} · ${formatListingPrice(listing)} no Tá Fechado`;
     if (Platform.OS !== 'web') {
       await Share.share({ message: `${text}\n${url}`, url });
       return;
@@ -283,6 +291,7 @@ export default function Anuncio() {
   }
 
   function startBuy() {
+    if (!isSale) return;
     if (!userId) return needLogin();
     if (myOrder) return router.push(`/chat/${myOrder.conversation_id}`);
     setBuyError('');
@@ -290,6 +299,7 @@ export default function Anuncio() {
   }
 
   async function sendOrder() {
+    if (!isSale) return;
     setBusy(true);
     const { data, error } = await createOrder(id);
     setBusy(false);
@@ -312,7 +322,7 @@ export default function Anuncio() {
       error
         ? `Não deu certo: ${error.message}`
         : status === 'sold'
-          ? 'Parabéns pela venda! 🎉 O anúncio saiu da busca. No chat com o comprador vocês podem se avaliar.'
+          ? `Anúncio marcado como ${closedLabel.toLowerCase()}! 🎉 Ele saiu da busca.`
           : status === 'paused'
             ? 'Anúncio pausado. Ele não aparece na busca até você reativar.'
             : 'Anúncio reativado. Ele já aparece na busca de novo.',
@@ -396,7 +406,7 @@ export default function Anuncio() {
 
           <View style={styles.body}>
             {/* Preço, título e anunciante */}
-            <PriceTag size={24}>{formatPrice(listing.price)}</PriceTag>
+            <PriceTag size={24}>{formatListingPrice(listing)}</PriceTag>
             <Text style={styles.title}>{listing.title}</Text>
             <Text style={styles.meta}>📍 {[listing.neighborhood, listing.city].filter(Boolean).join(', ')}</Text>
             {!unavailable && !!listing.reserved_at && (
@@ -415,7 +425,7 @@ export default function Anuncio() {
                 <Text style={styles.unavailableText}>
                   {isOwner
                     ? listing.status === 'sold'
-                      ? 'Vendido'
+                      ? closedLabel
                       : listing.status === 'paused'
                         ? 'Pausado: não aparece na busca'
                         : 'Expirado: não aparece na busca'
@@ -473,7 +483,7 @@ export default function Anuncio() {
                   onPress={() => router.push(`/conta/editar/${id}` as never)}
                 />
                 {listing.status !== 'sold' && (
-                  <Button title="Marcar como vendido" variant="outline" onPress={() => setStatus('sold')} />
+                  <Button title={`Marcar como ${closedLabel.toLowerCase()}`} variant="outline" onPress={() => setStatus('sold')} />
                 )}
                 {listing.status === 'active' && !expired ? (
                   <Button title="Pausar anúncio" variant="outline" onPress={() => setStatus('paused')} />
@@ -514,6 +524,7 @@ export default function Anuncio() {
                 label="Categoria"
                 value={listing.category ? `${listing.category.icon} ${listing.category.name}` : '—'}
               />
+              <Detail label="Tipo de anúncio" value={listingTypeLabel(listing.listing_type)} />
               <Detail label="Condição" value={listing.condition === 'new' ? 'Novo' : 'Usado'} />
               <Detail label="Bairro" value={listing.neighborhood || '—'} />
               <Detail label="Cidade" value={listing.city} />
@@ -573,7 +584,7 @@ export default function Anuncio() {
                   )}
                 </View>
                 <View style={styles.stats}>
-                  <Stat value={summary?.sold ?? 0} label={'Vendas\nconcluídas'} />
+                  <Stat value={summary?.sold ?? 0} label={'Negócios\nconcluídos'} />
                   <Stat value={summary?.active ?? 0} label={'Anúncios\nno ar'} />
                 </View>
               </View>
@@ -583,8 +594,7 @@ export default function Anuncio() {
             <View style={styles.tip}>
               <Text style={[styles.h3, { marginBottom: 4 }]}>🛡️ Dica de segurança</Text>
               <Text style={styles.tipText}>
-                Combine a entrega em um lugar público e movimentado. Veja o produto antes de pagar e nunca pague
-                adiantado.
+                {isSale ? 'Combine a entrega em um lugar público e movimentado. Veja o produto antes de pagar e nunca pague adiantado.' : listing.listing_type === 'donation' ? 'Combine a retirada em um lugar público. Não pague taxas para receber uma doação.' : 'Combine a troca em um lugar público e confira os itens antes de entregá-los.'}
               </Text>
             </View>
           </View>
@@ -648,7 +658,7 @@ export default function Anuncio() {
       </View>
 
       {/* Barra de baixo fixa para quem quer comprar */}
-      <BuySheet
+      {isSale && <BuySheet
         visible={buying}
         verb={verb}
         title={listing.title}
@@ -659,17 +669,19 @@ export default function Anuncio() {
         error={buyError}
         onClose={() => setBuying(false)}
         onConfirm={sendOrder}
-      />
+      />}
 
       {!isOwner && (
         <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 12 }]}>
           <View style={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' }}>
             {unavailable ? (
               <Button
-                title={listing.status === 'sold' ? 'Anúncio vendido' : 'Anúncio indisponível'}
+                title={listing.status === 'sold' ? `Anúncio ${closedLabel.toLowerCase()}` : 'Anúncio indisponível'}
                 onPress={openChat}
                 disabled
               />
+            ) : !isSale ? (
+              <Button title={listing.listing_type === 'donation' ? '💬 Conversar sobre a doação' : '💬 Propor troca pelo chat'} onPress={openChat} loading={busy} />
             ) : (
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <Button
@@ -695,7 +707,7 @@ export default function Anuncio() {
                 />
               </View>
             )}
-            {!unavailable && !myOrder && !listing.reserved_at && (
+            {isSale && !unavailable && !myOrder && !listing.reserved_at && (
               <Text style={styles.payHint}>Pagamento na entrega, em mãos. Nada é cobrado pelo app.</Text>
             )}
           </View>

@@ -45,7 +45,7 @@ export default function Desempenho() {
         <Stat label="Visitas" value={total.views} />
         <Stat label="Contatos no chat" value={total.contacts} />
         <Stat label="Favoritaram" value={total.favorites} />
-        <Stat label="No ar · vendidos" value={`${active} · ${sold}`} />
+        <Stat label="No ar · encerrados" value={`${active} · ${sold}`} />
       </View>
       <Text style={styles.hint}>Contamos desde que cada anúncio foi publicado. Visitas suas não contam.</Text>
 
